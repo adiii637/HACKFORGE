@@ -1,0 +1,112 @@
+# ==============================================================================
+# HACKFORGE - DOCKER INFRASTRUCTURE COMPOSE
+# Supporting Services: MongoDB, Redis, Apache Kafka (KRaft Mode)
+# ==============================================================================
+
+name: hackforge-infra
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. MongoDB Service (Primary Document Database)
+  # ----------------------------------------------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: hackforge-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-hackforge_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-hackforge_secret_pass}
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - hackforge-network
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh -u $${MONGO_INITDB_ROOT_USERNAME:-hackforge_admin} -p $${MONGO_INITDB_ROOT_PASSWORD:-hackforge_secret_pass} --authenticationDatabase admin --eval 'db.runCommand(\"ping\").ok' --quiet | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis Service (In-Memory Cache, Rate Limiting & Socket.IO Adapter)
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7.2-alpine
+    container_name: hackforge-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-hackforge_redis_pass}", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - hackforge-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD:-hackforge_redis_pass} ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # ----------------------------------------------------------------------------
+  # 3. Apache Kafka Service (KRaft Mode - Event Streaming Broker without ZooKeeper)
+  # ----------------------------------------------------------------------------
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: hackforge-kafka
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      # Node Roles & KRaft Quorum
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      
+      # Listeners: Internal (container network), External (host machine), Controller (KRaft)
+      KAFKA_LISTENERS: "PLAINTEXT://:29092,CONTROLLER://:9093,PLAINTEXT_HOST://:9092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:${KAFKA_PORT:-9092}"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      
+      # Single-node development adjustments
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      
+      # Storage & Cluster ID for KRaft
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      CLUSTER_ID: "${KAFKA_CLUSTER_ID:-4L622nShTUiAnsYh0ARBgQ}"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - hackforge-network
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+# ------------------------------------------------------------------------------
+# Dedicated Isolated Docker Network for HackForge Services
+# ------------------------------------------------------------------------------
+networks:
+  hackforge-network:
+    name: hackforge-network
+    driver: bridge
+
+# ------------------------------------------------------------------------------
+# Persistent Named Volumes (Survives container recreation)
+# ------------------------------------------------------------------------------
+volumes:
+  mongo_data:
+    name: hackforge_mongo_data
+  redis_data:
+    name: hackforge_redis_data
+  kafka_data:
+    name: hackforge_kafka_data

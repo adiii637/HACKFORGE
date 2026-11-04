@@ -1,0 +1,13 @@
+{
+  "name": "hackforge-auth-user-service",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Auth and User Management Microservice for HackForge",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "mongoose": "^8.8.0"
+  }
+}

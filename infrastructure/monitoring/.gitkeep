@@ -1,0 +1,2 @@
+# Monitoring Infrastructure
+# Will contain: Prometheus configuration (scrape jobs, alerts) and Grafana dashboards

@@ -1,0 +1,2 @@
+# API Gateway directory
+# Will contain: Express + HTTP Proxy entry point for all client requests

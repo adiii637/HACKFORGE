@@ -4,6 +4,7 @@ import teamRoutes from './routes/team.routes.js';
 import workspaceRoutes from './routes/workspace.routes.js';
 import taskRoutes from './routes/task.routes.js';
 import milestoneRoutes from './routes/milestone.routes.js';
+import submissionRoutes from './routes/submission.routes.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { logger } from './utils/logger.js';
@@ -30,6 +31,7 @@ app.use('/', healthRoutes);
 app.use('/workspaces', workspaceRoutes);
 app.use('/workspaces', taskRoutes);
 app.use('/workspaces', milestoneRoutes);
+app.use('/workspaces', submissionRoutes);
 
 // Team routes: Mounted both at /teams and / (for gateway prefix stripping)
 app.use('/teams', teamRoutes);

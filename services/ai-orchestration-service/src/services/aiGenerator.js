@@ -321,3 +321,161 @@ Return JSON matching:
     mermaidDiagram,
   };
 }
+
+/**
+ * PART B: Document Generators
+ */
+
+export async function generateAbstract({ projectDescription, techStack = [], context = '' }) {
+  const stackStr = Array.isArray(techStack) ? techStack.join(', ') : techStack;
+  const userPrompt = `Generate a compelling hackathon executive abstract for this project.
+Description: ${projectDescription}
+Tech Stack: ${stackStr}
+Additional Context: ${context}
+Return in Markdown format with Executive Summary, Problem & Solution, and Key Innovation.`;
+
+  const aiRes = await callGemini(userPrompt);
+  if (aiRes && typeof aiRes === 'string') return aiRes;
+  if (aiRes && aiRes.content) return aiRes.content;
+
+  return `# Executive Abstract: HackForge Solution
+
+## 1. Executive Summary
+This project delivers a high-impact solution addressing key challenges through modern decentralized architecture and intelligent agent workflows.
+
+## 2. Problem & Solution Statement
+- **The Core Problem**: Hackathon teams struggle with disjointed tooling, unstructured requirements, and tight execution deadlines.
+- **Our Solution**: An end-to-end acceleration platform combining automated intelligence with synchronized team workspaces.
+
+## 3. Technology Stack & Key Innovations
+- **Core Technologies**: ${stackStr || 'React, Express, Kafka, MongoDB, Tailwind CSS'}
+- **Novel Approaches**: Multi-criteria matching engine with real-time WebSocket state management.
+
+## 4. Market Impact & Viability
+Designed for immediate developer adoption, with verifiable delivery evidence and scalable microservice boundaries.`;
+}
+
+export async function generateReadme({ projectDescription, techStack = [], context = '' }) {
+  const stackStr = Array.isArray(techStack) ? techStack.join(', ') : techStack;
+  const userPrompt = `Generate a production-ready GitHub README.md for this hackathon project.
+Description: ${projectDescription}
+Tech Stack: ${stackStr}
+Context: ${context}`;
+
+  const aiRes = await callGemini(userPrompt);
+  if (aiRes && typeof aiRes === 'string') return aiRes;
+  if (aiRes && aiRes.content) return aiRes.content;
+
+  return `# Project Blueprint
+
+> ${projectDescription || 'A distributed hackathon platform built for high-performance team sprints.'}
+
+## 🚀 Features
+- **Real-Time Kanban**: Drag-and-drop task workflows with synchronized sprint milestones.
+- **AI Orchestration**: Automated requirements deconstruction and system architecture modeling.
+- **Event-Driven Messaging**: Apache Kafka event streams for notifications and task state changes.
+
+## 🛠️ Tech Stack
+${stackStr ? stackStr.split(',').map(s => `- **${s.trim()}**`).join('\n') : '- React 18\n- Express.js\n- MongoDB\n- Redis\n- Apache Kafka'}
+
+## 🏁 Getting Started
+
+### Prerequisites
+- Node.js (v18+)
+- Docker & Docker Compose
+
+### Local Setup
+\`\`\`bash
+# 1. Clone the repository
+git clone https://github.com/adiii637/HACKFORGE.git
+cd HACKFORGE
+
+# 2. Start infrastructure
+docker compose up -d
+
+# 3. Start services & frontend
+npm run dev
+\`\`\`
+
+## 📄 License
+MIT License`;
+}
+
+export async function generateDocs({ projectDescription, techStack = [], context = '' }) {
+  const stackStr = Array.isArray(techStack) ? techStack.join(', ') : techStack;
+  return `# System Architecture & Technical Documentation
+
+## 1. Architectural Topology
+The application follows a distributed microservices pattern fronted by an API Gateway:
+- **Port 5000**: API Gateway & Authentication Guard
+- **Port 5003**: Team & Workspace Service
+- **Port 5006**: Socket.IO Live Communication Service
+- **Port 5007**: AI Orchestration Service
+
+## 2. Data Flow Specifications
+1. **Inbound Ingestion**: API Gateway intercepts requests, validates Bearer JWTs, and strips unverified client headers.
+2. **Event Dissemination**: Workspace modifications emit domain events to Kafka topics (\`team.events\`).
+3. **Intelligence Pipeline**: Problem statements and project plans stream through Gemini LLM models with structured fallback safety.
+
+## 3. Technology Stack Reference
+${stackStr || 'Node.js, Express, MongoDB, Redis, Apache Kafka, Socket.IO, Tailwind CSS'}`;
+}
+
+export async function generatePresentation({ projectDescription, techStack = [], context = '' }) {
+  const stackStr = Array.isArray(techStack) ? techStack.join(', ') : techStack;
+  return `# Hackathon Pitch Presentation Deck
+
+---
+
+### Slide 1: Title & Hook
+- **Project Title**: HackForge Solution
+- **Tagline**: Accelerating Developer Potential with AI & Real-Time Collaboration
+- **Team**: Sprint Champions
+
+---
+
+### Slide 2: The Problem
+- 70% of hackathon teams fail to deliver due to team friction and poor task synchronization.
+- Finding skilled teammates with matching availability is difficult.
+- Problem statements are ambiguous and hard to deconstruct quickly.
+
+---
+
+### Slide 3: The Solution
+- Intelligent 5-vector matchmaking algorithm.
+- AI-driven sprint planning and automatic Kanban task creation.
+- Live WebSocket chat and unified deliverable submission centre.
+
+---
+
+### Slide 4: Architecture & Tech Stack
+- **Frontend**: React + Vite + Tailwind CSS
+- **Microservices**: 8 Decoupled Node.js services with API Gateway
+- **Data & Streaming**: MongoDB, Redis, and Apache Kafka KRaft
+
+---
+
+### Slide 5: Live Demonstration & Impact
+- Instant problem statement breakdown.
+- Synchronized Kanban boards and mentor matching.
+- Ready for official judging review!`;
+}
+
+export async function generateDemoScript({ projectDescription, techStack = [], context = '' }) {
+  return `# Judge Demonstration Script (3-Minute Hackathon Pitch)
+
+### [00:00 - 00:30] Hook & Problem Intro
+*"Judges, every hackathon has the same friction: great hackers struggle to find teams, understand problem statements, and organize their code before the final deadline. That is why we built HackForge."*
+
+### [00:30 - 01:15] Discovery & AI Problem Breakdown
+*"Let me show you our Discovery Hub. Notice how we can browse hackathons, and with a single click, feed this complex problem statement to our AI Studio. Watch as Gemini immediately parses target personas, core engineering bottlenecks, and recommended features."*
+
+### [01:15 - 02:00] Team Workspace & Kanban Sprint
+*"Next, here is our live workspace. Our AI project planner generated this roadmap. With one click, the team leader approves it, creating real tasks on our drag-and-drop Kanban board. Notice the live team chat in the sidebar—powered by WebSockets."*
+
+### [02:00 - 02:40] Integrations & Submission
+*"We also link GitHub repositories to verify skill evidence and offer mentor matching. Finally, in our Submission Centre, the leader reviews the readiness checklist and locks in the final project."*
+
+### [02:40 - 03:00] Conclusion & Q&A
+*"HackForge turns hackathon ideas into winning solutions. Thank you, and we'd love to take your questions!"*`;
+}

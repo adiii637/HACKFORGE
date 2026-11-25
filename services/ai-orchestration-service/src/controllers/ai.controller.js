@@ -216,3 +216,61 @@ export async function generateArchitecture(req, res, next) {
     next(err);
   }
 }
+
+import {
+  generateAbstract as genAbstractService,
+  generateReadme as genReadmeService,
+  generateDocs as genDocsService,
+  generatePresentation as genPresentationService,
+  generateDemoScript as genDemoScriptService,
+} from '../services/aiGenerator.js';
+
+export async function generateAbstract(req, res, next) {
+  try {
+    const { projectDescription, techStack, context } = req.body;
+    const content = await genAbstractService({ projectDescription, techStack, context });
+    return res.status(200).json({ success: true, content });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function generateReadme(req, res, next) {
+  try {
+    const { projectDescription, techStack, context } = req.body;
+    const content = await genReadmeService({ projectDescription, techStack, context });
+    return res.status(200).json({ success: true, content });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function generateDocs(req, res, next) {
+  try {
+    const { projectDescription, techStack, context } = req.body;
+    const content = await genDocsService({ projectDescription, techStack, context });
+    return res.status(200).json({ success: true, content });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function generatePresentation(req, res, next) {
+  try {
+    const { projectDescription, techStack, context } = req.body;
+    const content = await genPresentationService({ projectDescription, techStack, context });
+    return res.status(200).json({ success: true, content });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function generateDemoScript(req, res, next) {
+  try {
+    const { projectDescription, techStack, context } = req.body;
+    const content = await genDemoScriptService({ projectDescription, techStack, context });
+    return res.status(200).json({ success: true, content });
+  } catch (err) {
+    next(err);
+  }
+}

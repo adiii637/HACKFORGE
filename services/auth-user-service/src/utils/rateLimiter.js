@@ -1,0 +1,76 @@
+/**
+ * Simple in-memory rate limiter for authentication endpoints.
+ *
+ * LIMITATION (documented per Phase 3 spec):
+ * This implementation is process-local. In a horizontally scaled deployment
+ * with multiple auth-service replicas, each instance maintains its own counter.
+ * A proper distributed rate limiter would use Redis (planned in Phase 4+).
+ * This is explicitly flagged as a known limitation in the Phase 3 report.
+ */
+
+const store = new Map();
+
+const WINDOW_MS = 15 * 60 * 1000; // 15-minute sliding window
+const MAX_REQUESTS = 20; // attempts per window per IP
+
+function getKey(ip, endpoint) {
+  return `${ip}:${endpoint}`;
+}
+
+function cleanup() {
+  const now = Date.now();
+  for (const [key, entry] of store.entries()) {
+    if (now - entry.windowStart > WINDOW_MS) {
+      store.delete(key);
+    }
+  }
+}
+
+// Prune old entries every 5 minutes to prevent unbounded memory growth.
+// .unref() ensures this timer does not prevent the Node.js event loop from exiting.
+const timer = setInterval(cleanup, 5 * 60 * 1000);
+if (timer.unref) {
+  timer.unref();
+}
+
+export function resetRateLimiter() {
+  store.clear();
+}
+
+/**
+ * Express middleware: applies rate limiting to the calling route.
+ * Uses IP address from x-forwarded-for (set by our API Gateway) or req.ip.
+ */
+export function rateLimiter(maxRequests = MAX_REQUESTS, windowMs = WINDOW_MS) {
+  return (req, res, next) => {
+    // In automated testing environment, do not throttle unit tests
+    if (process.env.NODE_ENV === 'test' && !req.headers['x-test-rate-limit']) {
+      return next();
+    }
+
+    const ip = req.headers['x-forwarded-for'] || req.ip || 'unknown';
+    const endpoint = req.path;
+    const key = getKey(ip, endpoint);
+    const now = Date.now();
+
+    let entry = store.get(key);
+
+    if (!entry || now - entry.windowStart > windowMs) {
+      entry = { windowStart: now, count: 1 };
+    } else {
+      entry.count += 1;
+    }
+
+    store.set(key, entry);
+
+    if (entry.count > maxRequests) {
+      res.setHeader('Retry-After', Math.ceil(windowMs / 1000));
+      return res.status(429).json({
+        success: false,
+        message: 'Too many requests. Please try again later.',
+      });
+    }
+
+    next();
+  };
+}

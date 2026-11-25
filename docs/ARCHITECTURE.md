@@ -1,18 +1,20 @@
-# HackForge — System Architecture
+# HackForge — System Architecture & Microservices Design
 
 ## 1. Architectural Philosophy: Why Microservices for HackForge?
 
 In a traditional **MERN Monolith**, the frontend speaks to a single Node/Express server, which reads from and writes to a single shared MongoDB database. 
 
-While a monolith is fast to start with, it presents severe architectural hurdles as the platform grows:
-- **Tight Coupling:** If the Chat feature experiences a high-traffic spike or memory leak, the entire server crashes, taking down Login and Hackathon discovery with it.
-- **Scaling Inefficiencies:** You cannot scale only the real-time chat or matching calculation without replicating the entire backend.
-- **Team Velocity:** Multiple developers working on different domains (e.g. Teams vs. Notifications) frequently encounter merge conflicts in shared models and controllers.
+While a monolith is fast to prototype initially, it encounters severe bottlenecks when scaling a multi-domain hackathon platform:
+- **Tight Coupling:** If an intensive AI prompt pipeline or a high-traffic WebSocket chat spike causes high CPU/RAM usage, the entire application server crashes, taking down Authentication, Hackathon Discovery, and Project Submissions with it.
+- **Independent Scaling Demands:** Real-time chat and AI orchestration require vastly different scaling profiles and resource allocations compared to read-heavy Hackathon Discovery.
+- **Team Velocity:** Autonomous microservices allow independent developers to work on GitHub integration, team workspaces, or matching algorithms without merge conflicts or shared model locks.
 
-**HackForge adopts a production-oriented Microservices Architecture**:
-- Each business domain is encapsulated in an independent, single-purpose service.
-- Services can be developed, tested, deployed, and scaled independently.
-- Communication happens over clear contracts: HTTP/REST for synchronous queries and Apache Kafka for asynchronous events.
+**HackForge adopts an event-driven, production-oriented Microservices Architecture**:
+- Each domain is encapsulated in an autonomous, single-purpose service.
+- Services adhere strictly to the **Database-per-Service** pattern.
+- Synchronous communication uses REST/HTTP routed through an **API Gateway**.
+- Asynchronous communication uses **Apache Kafka** for loose coupling and resilience.
+- Real-time communication uses **Socket.IO** backed by a **Redis** multi-node adapter.
 
 ---
 
@@ -28,126 +30,173 @@ While a monolith is fast to start with, it presents severe architectural hurdles
                                                  |
                                                  v
 +---------------------------------------------------------------------------------------------------+
-|                                      API GATEWAY (Port 5000)                                      |
-|                 - Unified Entry Point   - Routing & Reverse Proxy   - Rate Limiting               |
-+---+----------------+-----------------+-----------------+-----------------+----------------+-------+
-    |                |                 |                 |                 |                |
-    | HTTP           | HTTP            | HTTP            | HTTP            | Socket/HTTP    | HTTP
-    v                v                 v                 v                 v                v
-+----------+   +-----------+     +-----------+     +------------+    +-----------+    +-----------+
-| auth-    |   | hackathon-|     | team-     |     | matching-  |    | chat-     |    | roadmap-  |
-| user-    |   | service   |     | service   |     | service    |    | service   |    | service   |
-| service  |   |           |     |           |     |            |    |           |    |           |
-| (5001)   |   | (5002)    |     | (5003)    |     | (5004)     |    | (5006)    |    | (5007)    |
-+----+-----+   +-----+-----+     +-----+-----+     +-----+------+    +-----+-----+    +-----+-----+
-     |               |                 |                 |                 |                |
-     | Mongoose      | Mongoose        | Mongoose        | Mongoose        | Mongoose       | Mongoose
-     v               v                 v                 v                 v                v
-[(DB: auth)]   [(DB: hack)]      [(DB: team)]      [(DB: match)]     [(DB: chat)]     [(DB: road)]
-     |               |                 |                 |                 |                |
-     +---------------+-----------------+-----------------+-----------------+----------------+
-                                                 |
-                                    Event Publishing / Listening
-                                                 v
-                      +-----------------------------------------------------+
-                      |             APACHE KAFKA MESSAGE BROKER             |
-                      |  Topics: user-events, team-events, match-events     |
-                      +--------------------------+--------------------------+
-                                                 |
-                                                 v (Consumes Events)
-                                      +---------------------+
-                                      | notification-       |
-                                      | service (5005)      |
-                                      +----------+----------+
-                                                 |
-                                                 v
-                                           [(DB: notif)]
-                                                 
-                                                 
-                      +-----------------------------------------------------+
-                      |                     REDIS CACHE                     |
-                      |  - Session / Token Cache  - Socket.IO Multi-node    |
-                      +-----------------------------------------------------+
+|                                 API GATEWAY (Port 5000)                                           |
+|                 - Unified Entry Point   - Reverse Proxy Routing   - Rate Limiting                 |
+|                 - Client Authentication - Global Error Handling   - CORS Management               |
++---+---------------+---------------+---------------+---------------+---------------+---------------+---+
+    |               |               |               |               |               |               |
+    | HTTP          | HTTP          | HTTP          | HTTP          | HTTP          | Socket/HTTP   | HTTP
+    v               v               v               v               v               v               v
++-------+       +-------+       +-------+       +-------+       +-------+       +-------+       +-------+
+| auth- |       | hack- |       | team- |       | match-|       | ai-   |       | chat- |       | integ-|
+| user- |       | athon-|       | work- |       | ing-  |       | orch- |       | serv- |       | ration|
+| serv- |       | serv- |       | space-|       | serv- |       | serv- |       | ice   |       | serv- |
+| ice   |       | ice   |       | ice   |       | ice   |       | ice   |       |       |       | ice   |
+| (5001)|       | (5002)|       | (5003)|       | (5004)|       | (5007)|       | (5006)|       | (5008)|
++---+---+       +---+---+       +---+---+       +---+---+       +---+---+       +---+---+       +---+---+
+    |               |               |               |               |               |               |
+    | Mongoose      | Mongoose      | Mongoose      | Mongoose      | Mongoose      | Mongoose      | Mongoose
+    v               v               v               v               v               v               v
+[(DB: auth)]    [(DB: hack)]    [(DB: team)]    [(DB: match)]   [(DB: ai)]      [(DB: chat)]    [(DB: integ)]
+    |               |               |               |               |               |               |
+    +---------------+---------------+-------+-------+---------------+---------------+---------------+
+                                            |
+                               Event Publishing / Consuming
+                                            v
+                     +-----------------------------------------------------+
+                     |             APACHE KAFKA MESSAGE BROKER             |
+                     |  Topics: user-events, team-events, git-events, ...  |
+                     +--------------------------+--------------------------+
+                                                |
+                                                v (Consumes Events)
+                                     +---------------------+
+                                     | notification-       |
+                                     | service (5005)      |
+                                     +----------+----------+
+                                                |
+                                                v
+                                          [(DB: notif)]
+
+
+                     +-----------------------------------------------------+
+                     |                     REDIS CACHE                     |
+                     |  - Discovery Caching  - Socket.IO Multi-Node        |
+                     |  - Rate Limiting Counters                           |
+                     +-----------------------------------------------------+
 ```
 
 ---
 
-## 3. Microservice Inventory & Responsibilities
+## 3. The Eight Business Microservices
 
-| Service | Port | Database | Primary Responsibility |
+HackForge structures its domain logic into **eight autonomous microservices**:
+
+| Service | Port | Database | Primary Responsibilities |
 |---|---|---|---|
-| **api-gateway** | `5000` | *None (Stateless)* | Reverse proxy routing, client traffic entry point, rate limiting, request validation. |
-| **auth-user-service** | `5001` | `hackforge_auth_user` | User registration, authentication, JWT issuing/verification, user profiles, tech skills management. |
-| **hackathon-service** | `5002` | `hackforge_hackathon` | Hackathon event listings, organizers, dates, tags, rules, and bookmarking. |
-| **team-service** | `5003` | `hackforge_team` | Team creation, roster management, vacancies definition, join requests, invites. |
-| **matching-service** | `5004` | `hackforge_matching` | Algorithmic matching between user skills and team vacancy requirements, recommendations. |
-| **notification-service** | `5005` | `hackforge_notification` | Consumes async Kafka events to generate user notifications, delivery tracking. |
-| **chat-service** | `5006` | `hackforge_chat` | Real-time team chat rooms, Socket.IO channels, conversation message persistence. |
-| **roadmap-service** | `5007` | `hackforge_roadmap` | Hackathon technology roadmaps, guides, milestones, and step-by-step progress tracking. |
+| **`auth-user-service`** | `5001` | `hackforge_auth_user` | User registration, authentication, JWT issuance & refresh, developer profiles, declared skills, availability status, `USER` and `ADMIN` role management. |
+| **`hackathon-service`** | `5002` | `hackforge_hackathon` | Hackathon directory, event dates, problem statements, eligibility rules, prizes, categories, and user bookmarking. |
+| **`team-workspace-service`** | `5003` | `hackforge_team_workspace` | Team formation, vacancies, join requests, invitations, member management, project workspaces, Kanban task boards, milestones, deadlines, shared resources, and submission checklists. *(Consolidates team and workspace management)*. |
+| **`matching-service`** | `5004` | `hackforge_matching` | Algorithmic skill matching, two-way team/developer recommendations, mentor matching, weighted compatibility scoring, and explainable match justifications. |
+| **`notification-service`** | `5005` | `hackforge_notification` | Multi-channel user notifications (in-app alerts, email dispatches), notification inbox, delivery tracking, and Kafka event consumption. |
+| **`chat-service`** | `5006` | `hackforge_chat` | Real-time team messaging via Socket.IO, channel routing, conversation persistence, and message pagination. |
+| **`ai-orchestration-service`** | `5007` | `hackforge_ai` | AI problem statement breakdown, solution ideation, tech stack and architecture recommendations, automated Kanban task generation, README synthesis, and pitch deck creation. |
+| **`integration-service`** | `5008` | `hackforge_integration` | GitHub OAuth authentication, GitHub API syncing, repository connections, webhook ingestion, language analysis, commit/PR activity aggregation, and GitHub-backed skill evidence generation. |
+
+### Architectural Boundary Decisions: What Did We NOT Separate?
+To maintain high cohesion and prevent microservice bloat:
+1. **Mentor Matching is part of `matching-service`:** Mentor discovery uses the same underlying vector/compatibility scoring engine as teammate matching; creating a 9th microservice for mentors would introduce unnecessary duplication.
+2. **Submission Management is part of `team-workspace-service`:** Submissions, deliverables, and checklists are directly tied to the team's project workspace entity and team leader permissions.
+3. **AI Features are centralized in `ai-orchestration-service`:** All LLM prompts, token tracking, retry mechanisms, and template synthesizers belong to one service rather than scattering AI clients across every microservice.
+4. **API Gateway is Application Infrastructure:** The Gateway is NOT a business microservice; it is a stateless reverse-proxy router, token validator, and security firewall.
 
 ---
 
-## 4. The Database-Per-Service Principle
+## 4. The Database-per-Service Principle
 
-A core tenet of production microservices architecture is **Loose Coupling and High Cohesion**. 
+A cornerstone of production microservices architecture is **Loose Coupling and High Cohesion**.
 
 ### The Anti-Pattern: Shared Database
-In a naive microservices implementation, developers often run multiple services that connect to the same database. This creates a hidden monolith:
-- Changing the schema of the `User` table/collection in `auth-service` can silently break `team-service`.
-- Database performance bottlenecks in one service degrade all other services.
-- Data access boundaries become blurred.
+In naive architectures, multiple services connect to a single database. This creates an invisible monolith:
+- A change to the `User` schema in Auth immediately breaks the Team service.
+- Unindexed queries from one service lock tables or starve CPU resources for all other services.
+- Data encapsulation boundaries are destroyed.
 
-### The HackForge Architecture: Database-Per-Service
-In HackForge, **each microservice owns its private MongoDB database**:
+### The HackForge Rule: Strict Database Ownership
+In HackForge, **each microservice connects exclusively to its dedicated MongoDB database**:
 - `auth-user-service` connects **only** to `hackforge_auth_user`.
-- `team-service` connects **only** to `hackforge_team`.
-- `chat-service` connects **only** to `hackforge_chat`.
-- No service can directly query or write to another service's database.
+- `team-workspace-service` connects **only** to `hackforge_team_workspace`.
+- `ai-orchestration-service` connects **only** to `hackforge_ai`.
+- **Zero cross-database queries:** A service is physically incapable of querying another service's MongoDB database.
 
-### How are Relationships Handled Without Foreign Keys / Cross-DB Joins?
-Since MongoDB collections are physically in different databases:
-1. **Reference by ID:** Instead of database-level `populate()`, services store canonical IDs. For example, the `Team` document in `hackforge_team` stores `leaderId: "65f1..."` and `memberIds: ["65f1...", "65f2..."]`.
-2. **Eventual Consistency via Kafka:** When a user changes their display name or profile picture, `auth-user-service` publishes a `UserUpdated` event to Kafka. Interested services update their local cached projections if needed.
-3. **Gateway / Client Aggregation:** When the frontend needs a complete view of a team and its members' profiles, it either makes concurrent calls through the gateway or uses a lightweight composer endpoint.
+### How Are Cross-Domain Relationships Handled?
+Since database-level `$lookup` across databases is prohibited:
+1. **Reference by Canonical ID:** Services store canonical entity IDs as strings or ObjectIds. For instance, a `Task` document in `hackforge_team_workspace` stores `assigneeId: "664fa18..."` and `teamId: "664fa29..."`.
+2. **Eventual Consistency via Kafka:** When a user updates their profile, `auth-user-service` publishes a `USER_PROFILE_UPDATED` event to Kafka. Downstream services update their cached projections asynchronously.
+3. **Gateway Aggregation:** When the frontend client needs a composite view (e.g., rendering a team page with member names, avatars, and GitHub activity), the API Gateway or client orchestrates concurrent REST requests.
 
 ---
 
-## 5. Communication Patterns
+## 5. GitHub-Based Skill Evidence Engine
 
-### A. Synchronous Communication (REST / HTTP)
-- **Client to Gateway:** The React frontend makes all REST calls to `http://localhost:5000/api/...`.
-- **Gateway to Services:** The API Gateway proxies incoming requests to internal service addresses based on path prefixes:
+A core innovation in HackForge is replacing unverified, self-reported claims with **GitHub-backed skill evidence**.
+
+### How It Works
+```
+[User Connects GitHub via OAuth]
+                 │
+                 ▼
+     [integration-service]
+                 │
+                 ├── 1. Fetches public/authorized repos via GitHub API
+                 ├── 2. Analyzes language byte distribution (e.g. TypeScript: 72%, Go: 28%)
+                 ├── 3. Aggregates commit recency, merged PRs & code reviews
+                 └── 4. Evaluates activity consistency (commits within past 3-6 months)
+                 │
+                 ▼
+      Emits: GITHUB_EVIDENCE_UPDATED (Kafka)
+                 │
+                 ▼
+       [matching-service]
+                 │
+  Synthesizes Evidence into Compatibility Engine
+```
+
+### Configurable Initial Compatibility Weights
+When calculating match percentages between a candidate and an open team vacancy, `matching-service` computes a multi-factor score:
+
+| Dimension | Initial Weight | Description |
+|---|---|---|
+| **Technical Skill Compatibility** | **35%** | Overlap between team's required skills and candidate's declared competencies. |
+| **GitHub Evidence** | **20%** | Corroborating repository language usage, recent merged code, and commit recency. |
+| **Role Compatibility** | **20%** | Alignment with required vacancy role (e.g., Frontend, Backend, AI/ML, DevOps). |
+| **Experience Level** | **10%** | Years of experience and self-assessed proficiency alignment. |
+| **Availability Status** | **10%** | Active `AVAILABLE` recruitment status vs. `BUSY`. |
+| **Domain Interest** | **5%** | Shared interest in the hackathon's specific theme (e.g., FinTech, Web3, Healthcare). |
+
+> *Note: These are initial configurable baseline weights, not final rigid constants.*
+
+### Critical Engineering Boundaries & Privacy
+- **Supporting Evidence, Not Certification:** GitHub activity is supporting evidence, not a test or proof of genius. Someone may be a brilliant developer whose primary work is in private enterprise repositories or who recently learned a new stack.
+- **Never Equate Raw Commit Counts with Skill:** Commit quantity is easily manipulated and says nothing about code quality, architectural depth, or team collaboration.
+- **Privacy & Consent:** GitHub connection is strictly **optional**. Users can disconnect at any time.
+- **Minimal OAuth Scopes:** HackForge requests only `read:user` and public repository read permissions (`repo` only if the user explicitly authorizes private hackathon repo tracking).
+- **Token Security:** OAuth access tokens are encrypted at rest inside `hackforge_integration` using AES-256 and are never exposed to the frontend.
+- **Rate Limit Defense:** The integration service caches GitHub metadata with Redis TTLs to respect GitHub's 5,000 requests/hour authenticated rate limit.
+
+---
+
+## 6. Inter-Service Communication Patterns
+
+### A. Synchronous Communication (REST / HTTP via API Gateway)
+- All client-to-backend traffic hits `http://localhost:5000/api/...`.
+- The Gateway acts as a reverse proxy:
   - `/api/auth` & `/api/users` &rarr; `http://localhost:5001`
   - `/api/hackathons` &rarr; `http://localhost:5002`
-  - `/api/teams` &rarr; `http://localhost:5003`
+  - `/api/teams` & `/api/workspaces` &rarr; `http://localhost:5003`
   - `/api/matching` &rarr; `http://localhost:5004`
   - `/api/notifications` &rarr; `http://localhost:5005`
   - `/api/chat` &rarr; `http://localhost:5006`
-  - `/api/roadmaps` &rarr; `http://localhost:5007`
+  - `/api/ai` &rarr; `http://localhost:5007`
+  - `/api/integrations` &rarr; `http://localhost:5008`
 
 ### B. Asynchronous Communication (Apache Kafka)
-For events where the caller does not need to wait for downstream work to finish, we use **event-driven choreography**:
-- **Topic `team-events`:** When a user requests to join a team, `team-service` writes the request to its database and publishes `TeamJoinRequested`.
-- **Consumers:**
-  - `notification-service` consumes `TeamJoinRequested` and inserts a notification for the team leader.
-  - `matching-service` updates availability metrics.
-- **Advantage:** If `notification-service` is temporarily restarting, the team request still succeeds! The notification will be processed automatically the moment `notification-service` reconnects to Kafka.
+For non-blocking operations, services publish domain events to Kafka topics:
+- **`user-events`:** `USER_REGISTERED`, `USER_SKILLS_UPDATED`.
+- **`team-events`:** `TEAM_CREATED`, `VACANCY_POSTED`, `JOIN_REQUEST_SUBMITTED`, `MEMBER_JOINED`.
+- **`workspace-events`:** `TASK_CREATED`, `TASK_MOVED`, `MILESTONE_COMPLETED`, `SUBMISSION_READY`.
+- **`github-events`:** `GITHUB_CONNECTED`, `REPO_LINKED`, `EVIDENCE_UPDATED`.
+- **`ai-events`:** `PROBLEM_ANALYSIS_COMPLETED`, `DECK_GENERATED`.
 
 ### C. Real-Time Communication (Socket.IO + Redis)
-- Real-time chat messages and instant notification popups flow over WebSockets.
-- Redis serves as the message backplane (Redis Adapter for Socket.IO), ensuring horizontal scalability across multiple chat instances.
-
----
-
-## 6. Infrastructure, Observability & Security
-
-1. **Docker & Docker Compose:**
-   - Every service contains its own container configuration.
-   - `docker-compose.yml` orchestrates all 7 microservices, the API gateway, MongoDB instances, Kafka, and Redis in an isolated bridge network.
-2. **Observability (Prometheus & Grafana):**
-   - Each Express service exposes a standardized `/metrics` endpoint using `prom-client`.
-   - Prometheus scrapes metrics (request latency, HTTP status codes, memory usage).
-   - Grafana dashboards visualize service health and traffic in real time.
-3. **Security:**
-   - Stateless JWT tokens for authentication.
-   - Centralized token verification at the API Gateway before routing requests to internal microservices.
+- Live team chat, Kanban task card dragging, and instant notification popups flow over WebSockets.
+- Redis acts as the multi-node Socket.IO adapter so connected clients stay synchronized across multiple chat server instances.

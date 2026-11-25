@@ -1,0 +1,20 @@
+{
+  "name": "hackforge-ai-orchestration-service",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AI Problem Analysis, Task Breakdown, and Pitch Deck Synthesis Microservice for HackForge",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}

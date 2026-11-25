@@ -1,0 +1,22 @@
+{
+  "name": "hackforge-team-workspace-service",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Team Formation, Kanban Workspaces, and Project Execution Microservice for HackForge",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "kafkajs": "^2.2.4",
+    "mongoose": "^9.13.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}

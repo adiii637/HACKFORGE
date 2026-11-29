@@ -238,6 +238,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [backend-unit, frontend]
+    env:
+      MONGO_PORT: 27018
+      AUTH_USER_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_auth_user?authSource=admin
+      CHAT_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_chat?authSource=admin
+      HACKATHON_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_hackathon?authSource=admin
+      INTEGRATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_integration?authSource=admin
+      MATCHING_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_matching?authSource=admin
+      NOTIFICATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_notification?authSource=admin
+      TEAM_WORKSPACE_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_team_workspace?authSource=admin
+      ADMIN_EMAIL: admin@hackforge.dev
+      ADMIN_PASSWORD: AdminPass123!
+      KAFKA_BROKER: 127.0.0.1:9092
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: hackforge_redis_pass
+      GEMINI_API_KEY: ""
 
     steps:
       - name: Checkout repository

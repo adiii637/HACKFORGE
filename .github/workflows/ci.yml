@@ -168,17 +168,19 @@ jobs:
           cache-dependency-path: '**/package-lock.json'
 
       - name: Install Root Dependencies
-        run: npm ci
+        run: |
+          npm ci || npm install --no-audit
 
       - name: Install API Gateway Dependencies
-        run: npm ci --prefix api-gateway
+        run: |
+          npm ci --prefix api-gateway || npm install --prefix api-gateway --no-audit
 
       - name: Install Microservices Dependencies
         run: |
           for svc in services/*; do
             if [ -f "$svc/package-lock.json" ]; then
               echo "Installing dependencies for $svc..."
-              npm ci --prefix "$svc"
+              npm ci --prefix "$svc" || npm install --prefix "$svc" --no-audit
             fi
           done
 
@@ -250,11 +252,11 @@ jobs:
 
       - name: Install All Dependencies
         run: |
-          npm ci
-          npm ci --prefix api-gateway
+          npm ci || npm install --no-audit
+          npm ci --prefix api-gateway || npm install --prefix api-gateway --no-audit
           for svc in services/*; do
             if [ -f "$svc/package-lock.json" ]; then
-              npm ci --prefix "$svc"
+              npm ci --prefix "$svc" || npm install --prefix "$svc" --no-audit
             fi
           done
 

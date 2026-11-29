@@ -42,7 +42,7 @@ export async function getConnectUrl(req, res, next) {
     const stateObj = { userId, ts, sig, origin: frontendOrigin };
     const state = Buffer.from(JSON.stringify(stateObj)).toString('base64');
 
-    const authorizationUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}`;
+    const authorizationUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}&prompt=select_account`;
 
     return res.status(200).json({
       success: true,

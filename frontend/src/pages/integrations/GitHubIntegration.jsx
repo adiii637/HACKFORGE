@@ -15,6 +15,7 @@ const GitHubIntegration = () => {
   const [skills, setSkills] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
+  const [githubUsername, setGithubUsername] = useState('');
 
   const fetchGitHubData = async () => {
     setLoading(true);
@@ -26,10 +27,12 @@ const GitHubIntegration = () => {
 
       if (repoRes.data?.connected || Array.isArray(repoRes.data?.repositories)) {
         setConnected(true);
+        setGithubUsername(repoRes.data?.githubUsername || actRes.data?.githubUsername || '');
         setRepositories(Array.isArray(repoRes.data?.repositories) ? repoRes.data.repositories : []);
         setActivity(actRes.data?.activity || null);
       } else {
         setConnected(false);
+        setGithubUsername('');
       }
 
       // Check skill evidence
@@ -123,7 +126,7 @@ const GitHubIntegration = () => {
               <div className="flex items-center gap-2 mb-1">
                 <h1 className="text-2xl font-bold text-slate-100">GitHub Integration</h1>
                 <Badge color={connected ? 'green' : 'default'} size="sm">
-                  {connected ? 'Connected' : 'Not Linked'}
+                  {connected ? (githubUsername ? `@${githubUsername}` : 'Connected') : 'Not Linked'}
                 </Badge>
               </div>
               <p className="text-xs text-slate-400">

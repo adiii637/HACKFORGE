@@ -218,9 +218,10 @@ async function run() {
   check('GET /api/matching/mentor-requests lists team requests', listRequests.status === 200 && listRequests.body.count >= 1, listRequests.body);
 
   // Accept mentor request
+  const tokenMentor = makeToken(mentorId, 'MENTOR');
   const acceptMentor = await patch(`${BASE}/api/matching/mentor-requests/${mentorRequestId}`, {
     status: 'ACCEPTED',
-  }, tokenLeader);
+  }, tokenMentor);
   check('PATCH /api/matching/mentor-requests/:requestId accepts request', acceptMentor.status === 200 && acceptMentor.body.request?.status === 'ACCEPTED', acceptMentor.body);
 
   // ── Step 5: PART E — GitHub Integration ───────────────────────

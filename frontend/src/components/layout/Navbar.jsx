@@ -38,10 +38,10 @@ const Navbar = () => {
             Features
           </a>
           <a
-            href="/#about"
+            href="/#faq"
             className="text-sm font-medium text-slate-400 hover:text-white transition-colors"
           >
-            Architecture
+            FAQ
           </a>
         </nav>
 

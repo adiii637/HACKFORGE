@@ -307,15 +307,10 @@ jobs:
             sleep 2
           done
 
-      - name: Run Security Readiness & Headers Audit
+      - name: Seed E2E Product Workflow Data
         run: |
-          echo "Running scripts/test-security-readiness.cjs..."
-          node scripts/test-security-readiness.cjs
-
-      - name: Run Phase 7 Workspace & Real-time Collaboration Smoke Test
-        run: |
-          echo "Running scripts/smoke-phase-7.js..."
-          node scripts/smoke-phase-7.js
+          echo "Seeding E2E test data (hackathons, teams, test users)..."
+          node scripts/seed-e2e-data.js
 
       - name: Run Admin & Hackathon Management Smoke Test
         env:
@@ -325,10 +320,15 @@ jobs:
           echo "Running scripts/smoke-admin.js..."
           node scripts/smoke-admin.js
 
-      - name: Seed E2E Product Workflow Data
+      - name: Run Phase 7 Workspace & Real-time Collaboration Smoke Test
         run: |
-          echo "Seeding E2E test data (hackathons, teams, test users)..."
-          node scripts/seed-e2e-data.js
+          echo "Running scripts/smoke-phase-7.js..."
+          node scripts/smoke-phase-7.js
+
+      - name: Run Security Readiness & Headers Audit
+        run: |
+          echo "Running scripts/test-security-readiness.cjs..."
+          node scripts/test-security-readiness.cjs
 
       - name: Run Kafka Event-Driven Architecture & Idempotency Test
         env:

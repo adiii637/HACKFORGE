@@ -147,7 +147,7 @@ export async function createTeam(req, res, next) {
 export async function listTeams(req, res, next) {
   try {
     const page = Math.max(1, parseInt(req.query.page || '1', 10));
-    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit || '10', 10)));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '50', 10)));
     const skip = (page - 1) * limit;
 
     const filter = {};
@@ -157,35 +157,42 @@ export async function listTeams(req, res, next) {
     }
     if (req.query.status) {
       filter.status = req.query.status.toUpperCase();
+    } else {
+      // By default in team discovery, exclude closed teams and prioritize recruiting teams
+      filter.status = { $ne: 'CLOSED' };
     }
     if (req.query.skill) {
       filter.requiredSkills = { $in: [new RegExp(`^${req.query.skill.trim()}$`, 'i')] };
     }
     if (req.query.q) {
+      const q = req.query.q.trim();
+      const regex = new RegExp(q, 'i');
       filter.$or = [
-        { name: { $regex: req.query.q.trim(), $options: 'i' } },
-        { description: { $regex: req.query.q.trim(), $options: 'i' } },
-        { requiredSkills: { $in: [new RegExp(req.query.q.trim(), 'i')] } },
+        { name: regex },
+        { description: regex },
+        { requiredSkills: { $in: [regex] } },
       ];
     }
 
     const [teams, total] = await Promise.all([
       Team.find(filter)
-        .sort({ status: 1, vacancies: -1, createdAt: -1 })
+        .sort({ status: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Team.countDocuments(filter),
     ]);
 
+    const enrichedTeams = await Promise.all(teams.map((t) => populateTeamMembers(t)));
+
     return res.status(200).json({
       success: true,
       page,
       limit,
       total,
-      totalPages: Math.ceil(total / limit),
-      count: teams.length,
-      teams,
+      totalPages: Math.ceil(total / limit) || 1,
+      count: enrichedTeams.length,
+      teams: enrichedTeams,
     });
   } catch (err) {
     next(err);

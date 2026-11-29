@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, Sparkles, Send, CheckCircle2, Filter } from 'lucide-react';
+import { Users, Search, Sparkles, Send, CheckCircle2, Filter, Crown } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -9,13 +10,31 @@ import EmptyState from '../components/ui/EmptyState';
 import toast from 'react-hot-toast';
 
 const TeamDiscovery = () => {
+  const { user } = useAuth();
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'RECOMMENDED'
   const [searchQuery, setSearchQuery] = useState('');
   const [requestingId, setRequestingId] = useState(null);
+  const [pendingTeamIds, setPendingTeamIds] = useState(new Set());
 
-  const fetchTeams = async (recommended = false) => {
+  // Load user's existing pending join requests
+  const fetchMyPendingRequests = async () => {
+    try {
+      const res = await api.get('/api/teams/join-requests/me');
+      const reqList = res.data?.joinRequests || [];
+      const pendingIds = new Set(
+        reqList
+          .filter((r) => r.status === 'PENDING')
+          .map((r) => r.teamId?._id || r.teamId?.id || r.teamId)
+      );
+      setPendingTeamIds(pendingIds);
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const fetchTeams = async (recommended = false, search = '') => {
     setLoading(true);
     try {
       if (recommended) {
@@ -23,7 +42,10 @@ const TeamDiscovery = () => {
         const list = res.data?.matches || res.data?.recommendations || [];
         setTeams(Array.isArray(list) ? list : []);
       } else {
-        const res = await api.get('/api/teams');
+        const params = new URLSearchParams();
+        params.append('limit', '50');
+        if (search.trim()) params.append('q', search.trim());
+        const res = await api.get(`/api/teams?${params.toString()}`);
         const list = res.data?.teams || [];
         setTeams(Array.isArray(list) ? list : []);
       }
@@ -36,17 +58,22 @@ const TeamDiscovery = () => {
   };
 
   useEffect(() => {
-    fetchTeams(activeTab === 'RECOMMENDED');
-  }, [activeTab]);
+    fetchMyPendingRequests();
+  }, []);
 
-  const handleJoinRequest = async (teamId) => {
+  useEffect(() => {
+    fetchTeams(activeTab === 'RECOMMENDED', searchQuery);
+  }, [activeTab, searchQuery]);
+
+  const handleJoinRequest = async (teamId, teamName = 'team') => {
     setRequestingId(teamId);
     try {
       const res = await api.post(`/api/teams/${teamId}/join-requests`, {
         message: 'Hi! I would love to join your team for the hackathon.',
       });
       if (res.data?.success) {
-        toast.success('Join request sent to team leader!');
+        toast.success(`Join request sent to ${teamName} leader!`);
+        setPendingTeamIds((prev) => new Set([...prev, teamId]));
       } else {
         toast.error(res.data?.message || 'Could not send join request');
       }
@@ -135,6 +162,22 @@ const TeamDiscovery = () => {
             const team = item.team || item;
             const teamId = team._id || team.id;
             const matchScore = item.compatibilityScore || item.score;
+            const myId = user?._id || user?.id;
+
+            const isLeader =
+              (myId && team.leaderId === myId) ||
+              (myId && team.leader?._id === myId) ||
+              (myId && team.leader?.id === myId);
+
+            const isMember =
+              (team.members || []).some(
+                (m) => (myId && m.userId === myId) || (myId && m.user?.id === myId)
+              );
+
+            const isRequested = pendingTeamIds.has(teamId);
+            const totalMembers = team.members?.length || 1;
+            const maxCap = team.maximumMembers || team.maxMembers || 4;
+            const isFull = team.vacancies <= 0 || totalMembers >= maxCap;
 
             return (
               <Card key={teamId} hover className="flex flex-col justify-between">
@@ -147,12 +190,27 @@ const TeamDiscovery = () => {
                       <Badge color="purple" size="sm">
                         {Math.round(matchScore)}% Match
                       </Badge>
+                    ) : isLeader ? (
+                      <Badge color="purple" size="sm">
+                        Leader
+                      </Badge>
+                    ) : isMember ? (
+                      <Badge color="green" size="sm">
+                        Member
+                      </Badge>
                     ) : (
                       <Badge color="blue" size="sm">
-                        {team.members?.length || 1} / {team.maxMembers || 4}
+                        {totalMembers} / {maxCap}
                       </Badge>
                     )}
                   </div>
+
+                  {team.leader?.name && (
+                    <p className="text-[11px] text-violet-300 font-medium mb-1.5 flex items-center gap-1">
+                      <Crown className="w-3 h-3 text-amber-400" />
+                      Leader: {team.leader.name}
+                    </p>
+                  )}
 
                   <p className="text-xs text-slate-400 line-clamp-3 mb-4 leading-relaxed">
                     {team.description || 'No project description provided.'}
@@ -173,16 +231,38 @@ const TeamDiscovery = () => {
                   </div>
                 </div>
 
-                <Button
-                  onClick={() => handleJoinRequest(teamId)}
-                  variant="primary"
-                  size="sm"
-                  className="w-full"
-                  icon={Send}
-                  loading={requestingId === teamId}
-                >
-                  Request to Join
-                </Button>
+                <div>
+                  {isLeader ? (
+                    <Button disabled variant="outline" size="sm" className="w-full text-slate-400">
+                      Your Squad
+                    </Button>
+                  ) : isMember ? (
+                    <Button disabled variant="outline" size="sm" className="w-full text-emerald-400 border-emerald-500/30">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 mr-1.5" />
+                      Already in Squad
+                    </Button>
+                  ) : isRequested ? (
+                    <Button disabled variant="outline" size="sm" className="w-full text-amber-400 border-amber-500/30">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 mr-1.5" />
+                      Request Pending
+                    </Button>
+                  ) : isFull ? (
+                    <Button disabled variant="outline" size="sm" className="w-full text-slate-500">
+                      Squad Full
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() => handleJoinRequest(teamId, team.name)}
+                      variant="primary"
+                      size="sm"
+                      className="w-full"
+                      icon={Send}
+                      loading={requestingId === teamId}
+                    >
+                      Request to Join
+                    </Button>
+                  )}
+                </div>
               </Card>
             );
           })}

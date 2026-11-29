@@ -15,7 +15,7 @@ const Notifications = () => {
     setLoading(true);
     try {
       const res = await api.get('/api/notifications');
-      const list = res.data?.notifications || [];
+      const list = res.data?.notifications || res.data?.data || [];
       setNotifications(Array.isArray(list) ? list : []);
     } catch (err) {
       console.error('Failed to load notifications:', err);

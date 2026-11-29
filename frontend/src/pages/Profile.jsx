@@ -10,14 +10,30 @@ import Avatar from '../components/ui/Avatar';
 const Profile = () => {
   const { user, updateProfile } = useAuth();
 
+  const getSkillsString = (skillsList) => {
+    if (!Array.isArray(skillsList)) return '';
+    return skillsList
+      .map((s) => (typeof s === 'string' ? s : s?.name || ''))
+      .filter(Boolean)
+      .join(', ');
+  };
+
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
-  const [skills, setSkills] = useState(
-    Array.isArray(user?.skills) ? user.skills.join(', ') : ''
-  );
+  const [skills, setSkills] = useState(getSkillsString(user?.skills));
   const [experience, setExperience] = useState(user?.experience || 'INTERMEDIATE');
-  const [availability, setAvailability] = useState(user?.availability || 'FULL_TIME');
+  const [availability, setAvailability] = useState(user?.availability || 'AVAILABLE');
   const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setBio(user.bio || '');
+      setSkills(getSkillsString(user.skills));
+      setExperience(user.experience || 'INTERMEDIATE');
+      setAvailability(user.availability || 'AVAILABLE');
+    }
+  }, [user]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -125,10 +141,13 @@ const Profile = () => {
                   onChange={(e) => setAvailability(e.target.value)}
                   className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-sm text-slate-100 focus:outline-none focus:border-violet-500"
                 >
-                  <option value="FULL_TIME">Full Time (All-in)</option>
-                  <option value="PART_TIME">Part Time (&gt;20 hrs)</option>
+                  <option value="AVAILABLE">Available (Open to Teams)</option>
+                  <option value="FULL_TIME">Full Time (Dedicated Sprint)</option>
+                  <option value="PART_TIME">Part Time (&gt;20 hrs/wk)</option>
                   <option value="WEEKENDS">Weekends Only</option>
-                  <option value="ADVISORY">Advisory / Mentor</option>
+                  <option value="ADVISORY">Advisory / Mentoring</option>
+                  <option value="BUSY">Busy (Limited Hours)</option>
+                  <option value="NOT_LOOKING">Not Looking for Team</option>
                 </select>
               </div>
             </div>

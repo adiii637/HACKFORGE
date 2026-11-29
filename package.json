@@ -17,6 +17,7 @@
     "smoke:phase-9": "node scripts/smoke-phase-9.js",
     "build:frontend": "npm --prefix frontend run build",
     "dev:frontend": "npm --prefix frontend run dev",
+    "seed:admin": "node services/auth-user-service/scripts/seed-admin.js",
     "verify-user-model": "node services/auth-user-service/scripts/verify-user-model.js"
   },
   "jest": {

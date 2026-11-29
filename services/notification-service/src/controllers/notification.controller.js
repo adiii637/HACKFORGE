@@ -30,6 +30,7 @@ export async function getNotifications(req, res, next) {
       page,
       limit,
       totalPages: Math.ceil(total / limit) || 1,
+      notifications,
       data: notifications,
     });
   } catch (err) {

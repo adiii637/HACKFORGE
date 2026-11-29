@@ -96,11 +96,19 @@ export async function updateMilestone(req, res, next) {
 
     // If status changed to COMPLETED, publish event (non-blocking)
     if (milestone.status === 'COMPLETED' && previousStatus !== 'COMPLETED') {
+      const recipientId = (req.team?.leaderId && req.team.leaderId.toString() !== req.user.id)
+        ? req.team.leaderId.toString()
+        : req.user.id;
+
       publishWorkspaceEvent('MILESTONE_COMPLETED', {
         teamId,
         actorId: req.user.id,
         milestoneId: milestone._id,
-        metadata: { title: milestone.title },
+        recipientId,
+        metadata: {
+          title: milestone.title,
+          teamName: req.team?.name || '',
+        },
       }).catch(() => {});
     }
 

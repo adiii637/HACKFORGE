@@ -32,7 +32,11 @@ const Login = () => {
     setLoading(false);
 
     if (result.success) {
-      navigate(from, { replace: true });
+      if (result.user?.role === 'MENTOR' && (from === '/dashboard' || !from)) {
+        navigate('/dashboard/mentor', { replace: true });
+      } else {
+        navigate(from, { replace: true });
+      }
     } else {
       setError(result.message || 'Login failed. Please check your credentials.');
     }

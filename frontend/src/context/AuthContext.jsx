@@ -113,7 +113,7 @@ export const AuthProvider = ({ children }) => {
 
       setUser(combinedUser);
       toast.success(`Welcome back, ${combinedUser.name || 'Hacker'}!`);
-      return { success: true };
+      return { success: true, user: combinedUser };
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Login failed';
       toast.error(msg);
@@ -140,7 +140,7 @@ export const AuthProvider = ({ children }) => {
 
       setUser(combinedUser);
       toast.success('Registration successful! Welcome to HackForge.');
-      return { success: true };
+      return { success: true, user: combinedUser };
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Registration failed';
       toast.error(msg);

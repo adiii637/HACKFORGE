@@ -10,11 +10,16 @@ import {
   Bell,
   User,
   Zap,
+  Trophy,
+  MessageSquare,
+  ClipboardList,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
-const navItems = [
+const standardNavItems = [
   { section: 'Overview' },
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, end: true },
+  { name: 'Explore Hackathons', path: '/hackathons', icon: Trophy },
   { name: 'My Teams', path: '/dashboard/teams', icon: Users },
   { name: 'Discover Teams', path: '/dashboard/teams/discover', icon: Compass },
   { name: 'Match Recommendations', path: '/dashboard/matching', icon: Sparkles },
@@ -31,7 +36,26 @@ const navItems = [
   { name: 'Profile & Skills', path: '/dashboard/profile', icon: User },
 ];
 
+const mentorNavItems = [
+  { section: 'Mentor Portal' },
+  { name: 'Mentor Dashboard', path: '/dashboard/mentor', icon: LayoutDashboard, end: true },
+  { name: 'Mentorship Requests', path: '/dashboard/mentor/requests', icon: ClipboardList },
+  { name: 'My Mentorships', path: '/dashboard/mentor/teams', icon: Users },
+  { name: 'Mentor Chat', path: '/dashboard/mentor/chat', icon: MessageSquare },
+
+  { section: 'Hackathons' },
+  { name: 'Explore Hackathons', path: '/hackathons', icon: Trophy },
+
+  { section: 'Account' },
+  { name: 'Notifications', path: '/dashboard/notifications', icon: Bell },
+  { name: 'Profile & Availability', path: '/dashboard/profile', icon: User },
+];
+
 const Sidebar = ({ isOpen, onClose }) => {
+  const { user } = useAuth();
+  const isMentor = user?.role === 'MENTOR';
+  const navItems = isMentor ? mentorNavItems : standardNavItems;
+
   return (
     <>
       {/* Mobile backdrop */}
@@ -56,7 +80,7 @@ const Sidebar = ({ isOpen, onClose }) => {
             HackForge
           </span>
           <span className="ml-auto text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-400 border border-violet-500/20">
-            Pro
+            {isMentor ? 'Mentor' : 'Pro'}
           </span>
         </div>
 

@@ -31,6 +31,7 @@ const gitHubIntegrationSchema = new Schema(
     githubUsername: { type: String, default: '' },
     // Stored securely, never returned in API responses
     accessToken: { type: String, default: '', select: false },
+    isRealOAuth: { type: Boolean, default: false },
     scope: { type: String, default: 'read:user,repo' },
     isConnected: { type: Boolean, default: true, index: true },
     profileUrl: { type: String, default: '' },

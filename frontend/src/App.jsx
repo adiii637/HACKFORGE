@@ -42,6 +42,16 @@ import DocumentGenerator from './pages/ai/DocumentGenerator';
 import GitHubIntegration from './pages/integrations/GitHubIntegration';
 import MentorsIntegration from './pages/integrations/MentorsIntegration';
 
+// Mentor Pages
+import MentorDashboard from './pages/mentor/MentorDashboard';
+import MentorRequests from './pages/mentor/MentorRequests';
+import MentorTeams from './pages/mentor/MentorTeams';
+import MentorChat from './pages/mentor/MentorChat';
+
+// Admin Pages
+import AdminLogin from './pages/admin/AdminLogin';
+import AdminDashboard from './pages/admin/AdminDashboard';
+
 function App() {
   return (
     <Routes>
@@ -92,7 +102,32 @@ function App() {
         {/* Ecosystem Integrations */}
         <Route path="integrations/github" element={<GitHubIntegration />} />
         <Route path="integrations/mentors" element={<MentorsIntegration />} />
+
+        {/* Mentor Experience */}
+        <Route path="mentor" element={<MentorDashboard />} />
+        <Route path="mentor/requests" element={<MentorRequests />} />
+        <Route path="mentor/teams" element={<MentorTeams />} />
+        <Route path="mentor/chat" element={<MentorChat />} />
       </Route>
+
+      {/* ─── Admin Routes ───────────────────────────────────────────────────── */}
+      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute requiredRole="ADMIN">
+            <Navigate to="/admin/dashboard" replace />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/dashboard"
+        element={
+          <ProtectedRoute requiredRole="ADMIN">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Catch-all fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />

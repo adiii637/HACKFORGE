@@ -79,8 +79,8 @@ const userSchema = new Schema(
     role: {
       type: String,
       enum: {
-        values: ['USER', 'ADMIN'],
-        message: 'Role must be either USER or ADMIN',
+        values: ['USER', 'ADMIN', 'MENTOR'],
+        message: 'Role must be USER, ADMIN, or MENTOR',
       },
       default: 'USER',
     },
@@ -167,8 +167,8 @@ const userSchema = new Schema(
     availability: {
       type: String,
       enum: {
-        values: ['AVAILABLE', 'BUSY', 'NOT_LOOKING'],
-        message: 'Availability must be AVAILABLE, BUSY, or NOT_LOOKING',
+        values: ['AVAILABLE', 'BUSY', 'NOT_LOOKING', 'FULL_TIME', 'PART_TIME', 'WEEKENDS', 'ADVISORY'],
+        message: 'Availability must be AVAILABLE, BUSY, NOT_LOOKING, FULL_TIME, PART_TIME, WEEKENDS, or ADVISORY',
       },
       default: 'AVAILABLE',
     },

@@ -1,6 +1,16 @@
+import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
 
 const REQUEST_TIMEOUT_MS = 3500;
+
+function getSystemAuthHeader() {
+  const token = jwt.sign(
+    { sub: 'system-matching-service', role: 'ADMIN' },
+    config.jwtAccessSecret || 'dev-jwt-secret-change-in-production-must-be-32-chars',
+    { expiresIn: '5m', issuer: 'hackforge-auth-service', audience: 'hackforge-platform' }
+  );
+  return `Bearer ${token}`;
+}
 
 async function fetchJson(url, options = {}) {
   const response = await fetch(url, {
@@ -132,8 +142,9 @@ export async function fetchGitHubEvidence(userId) {
  */
 export async function fetchMentors(authHeader) {
   try {
-    const res = await fetchJson(`${config.authUserServiceUrl}/users?limit=100`, {
-      headers: authHeader ? { Authorization: authHeader } : {},
+    const tokenHeader = authHeader || getSystemAuthHeader();
+    const res = await fetchJson(`${config.authUserServiceUrl}/users?role=MENTOR&limit=100`, {
+      headers: { Authorization: tokenHeader },
     });
 
     let list = [];
@@ -143,61 +154,75 @@ export async function fetchMentors(authHeader) {
       );
     }
 
-    if (list.length === 0) {
-      list = [
-        {
-          _id: 'mentor_ai_expert_01',
-          name: 'Dr. Sarah Chen',
-          role: 'MENTOR',
-          title: 'Senior AI Solutions Architect',
-          skills: [
-            { name: 'Python', proficiency: 'EXPERT' },
-            { name: 'LLM', proficiency: 'EXPERT' },
-            { name: 'Machine Learning', proficiency: 'ADVANCED' },
-          ],
-          domains: ['AI', 'Data Science', 'Healthcare', 'Fintech'],
-          availability: 'AVAILABLE',
-          bio: '10+ years mentoring hackathon teams in ML and generative AI architectures.',
-          maxTeams: 3,
-          activeTeams: 1,
-        },
-        {
-          _id: 'mentor_backend_cloud_02',
-          name: 'Alex Rivera',
-          role: 'MENTOR',
-          title: 'Principal Cloud & Microservices Architect',
-          skills: [
-            { name: 'Node.js', proficiency: 'EXPERT' },
-            { name: 'Docker', proficiency: 'EXPERT' },
-            { name: 'Kafka', proficiency: 'ADVANCED' },
-            { name: 'Redis', proficiency: 'ADVANCED' },
-          ],
-          domains: ['Cloud', 'DevOps', 'Distributed Systems', 'Web3'],
-          availability: 'AVAILABLE',
-          bio: 'Specialized in microservice resilience, scalability, and event-driven patterns.',
-          maxTeams: 4,
-          activeTeams: 2,
-        },
-        {
-          _id: 'mentor_product_ux_03',
-          name: 'Elena Rostova',
-          role: 'MENTOR',
-          title: 'Lead Product Strategist & UX Designer',
-          skills: [
-            { name: 'React', proficiency: 'ADVANCED' },
-            { name: 'UI/UX', proficiency: 'EXPERT' },
-            { name: 'Product Strategy', proficiency: 'EXPERT' },
-          ],
-          domains: ['EdTech', 'Social Impact', 'Design', 'Consumer'],
-          availability: 'AVAILABLE',
-          bio: 'Helping teams refine MVP pitch decks, UX journeys, and user validation.',
-          maxTeams: 3,
-          activeTeams: 0,
-        },
-      ];
+    if (list.length > 0) {
+      return list.map((u) => ({
+        _id: u.id || u._id,
+        id: u.id || u._id,
+        name: u.name,
+        role: 'MENTOR',
+        title: u.experience || 'Technical Mentor',
+        skills: u.skills || [],
+        domains: u.preferredDomains?.length ? u.preferredDomains : u.interests || ['General Mentorship'],
+        availability: u.availability || 'AVAILABLE',
+        bio: u.bio || '',
+        experience: u.experience || '',
+        maxTeams: 5,
+        activeTeams: 0,
+      }));
     }
 
-    return list;
+    // Default fallback only if no mentors exist in database
+    return [
+      {
+        _id: 'mentor_ai_expert_01',
+        name: 'Dr. Sarah Chen',
+        role: 'MENTOR',
+        title: 'Senior AI Solutions Architect',
+        skills: [
+          { name: 'Python', proficiency: 'EXPERT' },
+          { name: 'LLM', proficiency: 'EXPERT' },
+          { name: 'Machine Learning', proficiency: 'ADVANCED' },
+        ],
+        domains: ['AI', 'Data Science', 'Healthcare', 'Fintech'],
+        availability: 'AVAILABLE',
+        bio: '10+ years mentoring hackathon teams in ML and generative AI architectures.',
+        maxTeams: 3,
+        activeTeams: 1,
+      },
+      {
+        _id: 'mentor_backend_cloud_02',
+        name: 'Alex Rivera',
+        role: 'MENTOR',
+        title: 'Principal Cloud & Microservices Architect',
+        skills: [
+          { name: 'Node.js', proficiency: 'EXPERT' },
+          { name: 'Docker', proficiency: 'EXPERT' },
+          { name: 'Kafka', proficiency: 'ADVANCED' },
+          { name: 'Redis', proficiency: 'ADVANCED' },
+        ],
+        domains: ['Cloud', 'DevOps', 'Distributed Systems', 'Web3'],
+        availability: 'AVAILABLE',
+        bio: 'Specialized in microservice resilience, scalability, and event-driven patterns.',
+        maxTeams: 4,
+        activeTeams: 2,
+      },
+      {
+        _id: 'mentor_product_ux_03',
+        name: 'Elena Rostova',
+        role: 'MENTOR',
+        title: 'Lead Product Strategist & UX Designer',
+        skills: [
+          { name: 'React', proficiency: 'ADVANCED' },
+          { name: 'UI/UX', proficiency: 'EXPERT' },
+          { name: 'Product Strategy', proficiency: 'EXPERT' },
+        ],
+        domains: ['EdTech', 'Social Impact', 'Design', 'Consumer'],
+        availability: 'AVAILABLE',
+        bio: 'Helping teams refine MVP pitch decks, UX journeys, and user validation.',
+        maxTeams: 3,
+        activeTeams: 0,
+      },
+    ];
   } catch {
     return [];
   }

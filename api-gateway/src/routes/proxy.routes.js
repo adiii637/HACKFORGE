@@ -16,8 +16,8 @@ const createServiceProxy = (targetUrl, pathPrefix, serviceName, customPathRewrit
     pathRewrite: customPathRewrite || {
       [`^${pathPrefix}`]: '',
     },
-    timeout: 5000,
-    proxyTimeout: 5000,
+    timeout: 30000,
+    proxyTimeout: 30000,
     on: {
       proxyReq: (proxyReq, req, res) => {
         proxyReq.setHeader('x-forwarded-by', 'hackforge-api-gateway');

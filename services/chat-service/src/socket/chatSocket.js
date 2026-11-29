@@ -3,6 +3,9 @@ import http from 'http';
 import { config } from '../config/env.js';
 import Message from '../models/Message.js';
 import { logger } from '../utils/logger.js';
+import { checkRoomAccess } from '../controllers/chat.controller.js';
+import { getUserDisplayName } from '../utils/userResolver.js';
+import { publishEvent } from '../config/kafka.js';
 
 // Helper to verify team membership via HTTP call to team-workspace-service
 function checkTeamMembership(teamId, userId) {
@@ -42,7 +45,8 @@ export function initializeSocket(io) {
         audience: config.jwtAudience,
       });
 
-      socket.user = { id: decoded.sub, role: decoded.role, name: decoded.name || 'User' };
+      const resolvedName = await getUserDisplayName(decoded.sub, decoded.name);
+      socket.user = { id: decoded.sub, role: decoded.role, name: resolvedName };
       next();
     } catch (err) {
       next(new Error('Invalid or expired token'));
@@ -56,9 +60,9 @@ export function initializeSocket(io) {
     socket.on('join_room', async ({ teamId }) => {
       if (!teamId) return socket.emit('error_msg', { message: 'teamId is required' });
 
-      const isMember = await checkTeamMembership(teamId, socket.user.id);
-      if (!isMember) {
-        return socket.emit('error_msg', { message: 'You are not a member of this team' });
+      const hasAccess = await checkRoomAccess(teamId, socket.user);
+      if (!hasAccess) {
+        return socket.emit('error_msg', { message: 'You do not have access to this room' });
       }
 
       socket.join(teamId);
@@ -96,10 +100,12 @@ export function initializeSocket(io) {
       }
 
       try {
+        const senderDisplayName = await getUserDisplayName(socket.user.id, socket.user.name);
+
         const message = await Message.create({
           teamId,
-          senderId: socket.user.id,  // Always use authenticated identity
-          senderName: socket.user.name,
+          senderId: socket.user.id, // Always use authenticated identity
+          senderName: senderDisplayName,
           content: content.trim(),
           type: 'TEXT',
         });
@@ -116,6 +122,15 @@ export function initializeSocket(io) {
 
         // Emit to ALL users in the room (including sender)
         io.to(teamId).emit('receive_message', msgPayload);
+
+        // Publish sensible notification event (non-blocking)
+        publishEvent('NEW_CHAT_MESSAGE', {
+          teamId,
+          actorId: socket.user.id,
+          recipientId: teamId, // routing recipient
+          senderName: senderDisplayName,
+          contentSnippet: content.slice(0, 60),
+        }).catch(() => {});
       } catch (err) {
         logger.error('Failed to save message:', err);
         socket.emit('error_msg', { message: 'Failed to send message' });

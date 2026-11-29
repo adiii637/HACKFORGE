@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Zap, Mail, Lock, User, Code, FileText, UserPlus } from 'lucide-react';
+import { Zap, Mail, Lock, User, Code, FileText, UserPlus, GraduationCap, Briefcase, Clock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Card from '../components/ui/Card';
 
 const Register = () => {
+  const [role, setRole] = useState('USER'); // 'USER' (Developer) or 'MENTOR'
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
     skills: '',
+    experience: '',
+    availability: 'AVAILABLE',
     bio: '',
   });
   const [loading, setLoading] = useState(false);
@@ -50,7 +53,10 @@ const Register = () => {
       name: formData.name,
       email: formData.email,
       password: formData.password,
+      role: role === 'MENTOR' ? 'MENTOR' : 'USER',
       skills: skillsArray,
+      experience: formData.experience,
+      availability: formData.availability,
       bio: formData.bio,
     };
 
@@ -58,7 +64,11 @@ const Register = () => {
     setLoading(false);
 
     if (result.success) {
-      navigate('/dashboard', { replace: true });
+      if (result.user?.role === 'MENTOR' || role === 'MENTOR') {
+        navigate('/dashboard/mentor', { replace: true });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     } else {
       setError(result.message || 'Registration failed');
     }
@@ -75,10 +85,42 @@ const Register = () => {
             <span className="text-2xl font-bold text-slate-100">HackForge</span>
           </Link>
           <h2 className="text-2xl font-bold text-slate-100">Join the Forge</h2>
-          <p className="text-sm text-slate-400 mt-1">Create your developer profile and find your dream team</p>
+          <p className="text-sm text-slate-400 mt-1">
+            {role === 'MENTOR'
+              ? 'Register as an industry mentor to guide high-impact teams'
+              : 'Create your developer profile and find your dream team'}
+          </p>
         </div>
 
         <Card className="border-slate-800">
+          {/* Role Selection Tabs */}
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950/80 rounded-xl border border-slate-800 mb-6">
+            <button
+              type="button"
+              onClick={() => setRole('USER')}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                role === 'USER'
+                  ? 'bg-violet-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <User className="w-4 h-4" />
+              Developer / Leader
+            </button>
+            <button
+              type="button"
+              onClick={() => setRole('MENTOR')}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                role === 'MENTOR'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              Industry Mentor
+            </button>
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
               <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">
@@ -87,10 +129,10 @@ const Register = () => {
             )}
 
             <Input
-              label="Full Name"
+              label={role === 'MENTOR' ? 'Mentor Full Name' : 'Full Name'}
               name="name"
               icon={User}
-              placeholder="Ada Lovelace"
+              placeholder={role === 'MENTOR' ? 'Dr. Sarah Chen' : 'Ada Lovelace'}
               value={formData.name}
               onChange={handleChange}
               required
@@ -101,7 +143,7 @@ const Register = () => {
               name="email"
               type="email"
               icon={Mail}
-              placeholder="ada@domain.com"
+              placeholder={role === 'MENTOR' ? 'mentor@industry.com' : 'ada@domain.com'}
               value={formData.email}
               onChange={handleChange}
               required
@@ -132,38 +174,77 @@ const Register = () => {
             </div>
 
             <Input
-              label="Technical Skills (comma separated)"
+              label={role === 'MENTOR' ? 'Core Areas of Expertise (comma separated)' : 'Technical Skills (comma separated)'}
               name="skills"
               icon={Code}
-              placeholder="React, Node.js, Python, Docker"
+              placeholder={role === 'MENTOR' ? 'System Design, Microservices, AI/ML, Cloud Architecture' : 'React, Node.js, Python, Docker'}
               value={formData.skills}
               onChange={handleChange}
-              helperText="Used by our matching engine to calculate team compatibility"
+              helperText={
+                role === 'MENTOR'
+                  ? 'Matched with hackathon project domains to recommend you to teams'
+                  : 'Used by our matching engine to calculate team compatibility'
+              }
             />
+
+            {role === 'MENTOR' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Years of Experience / Current Title"
+                  name="experience"
+                  icon={Briefcase}
+                  placeholder="Principal Architect (10+ Yrs)"
+                  value={formData.experience}
+                  onChange={handleChange}
+                />
+
+                <div className="w-full">
+                  <label className="block text-sm font-medium text-slate-300 mb-1.5 flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-slate-400" />
+                    Availability
+                  </label>
+                  <select
+                    name="availability"
+                    value={formData.availability}
+                    onChange={handleChange}
+                    className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="AVAILABLE">AVAILABLE (Full Hackathon)</option>
+                    <option value="PART_TIME">PART_TIME (Evenings)</option>
+                    <option value="WEEKENDS">WEEKENDS (Weekend Only)</option>
+                    <option value="ADVISORY">ADVISORY (Asynchronous / QA)</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div className="w-full">
               <label className="block text-sm font-medium text-slate-300 mb-1.5">
-                Short Bio / Background
+                {role === 'MENTOR' ? 'Mentorship Bio / Focus Areas' : 'Short Bio / Background'}
               </label>
               <textarea
                 name="bio"
                 rows="3"
                 value={formData.bio}
                 onChange={handleChange}
-                placeholder="Full-stack engineer passionate about decentralized systems and AI agents..."
+                placeholder={
+                  role === 'MENTOR'
+                    ? '10+ years architecting scalable cloud systems. Passionate about helping teams with MVP architecture, scalability, and pitch feedback...'
+                    : 'Full-stack engineer passionate about decentralized systems and AI agents...'
+                }
                 className="w-full rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 focus:border-violet-500 p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50"
               />
             </div>
 
             <Button
               type="submit"
-              variant="primary"
+              variant={role === 'MENTOR' ? 'secondary' : 'primary'}
               size="lg"
               className="w-full mt-2"
               loading={loading}
               icon={UserPlus}
             >
-              Create Account
+              {role === 'MENTOR' ? 'Register as Mentor' : 'Create Developer Account'}
             </Button>
           </form>
 

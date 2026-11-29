@@ -8,6 +8,14 @@ export async function createJoinRequest(req, res, next) {
     const userId = req.user.id;
     const { message } = req.body;
 
+    // 0. Mentors cannot join teams as normal project members
+    if (req.user.role === 'MENTOR') {
+      return res.status(403).json({
+        success: false,
+        message: 'Mentors cannot request to join teams as members. Mentorship is provided via the Mentor Network.',
+      });
+    }
+
     const team = await Team.findById(teamId);
     if (!team) {
       return res.status(404).json({ success: false, message: 'Team not found' });
@@ -133,10 +141,16 @@ export async function getMyJoinRequests(req, res, next) {
 export async function respondToJoinRequest(req, res, next) {
   try {
     const { id: teamId, requestId } = req.params;
-    const { action } = req.body; // 'ACCEPT' or 'REJECT'
+    let action = req.body.action || req.body.status;
     const userId = req.user.id;
 
-    if (!['ACCEPT', 'REJECT'].includes(action?.toUpperCase())) {
+    if (typeof action === 'string') {
+      action = action.trim().toUpperCase();
+      if (action === 'ACCEPTED') action = 'ACCEPT';
+      if (action === 'REJECTED') action = 'REJECT';
+    }
+
+    if (!['ACCEPT', 'REJECT'].includes(action)) {
       return res.status(400).json({
         success: false,
         message: 'Action must be either "ACCEPT" or "REJECT"',

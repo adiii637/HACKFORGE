@@ -5,7 +5,7 @@
 process.env.NODE_ENV = 'test';
 process.env.AUTH_USER_DB_URI =
   process.env.AUTH_USER_TEST_DB_URI ||
-  'mongodb://hackforge_admin:hackforge_secret_pass@localhost:27018/hackforge_auth_user_test?authSource=admin';
+  'mongodb://hackforge_admin:hackforge_secret_pass@localhost:27017/hackforge_auth_user_test?authSource=admin';
 process.env.JWT_SECRET = 'test-jwt-secret-key-32-chars-minimum';
 process.env.JWT_ISSUER = 'hackforge-auth-service';
 process.env.JWT_AUDIENCE = 'hackforge-platform';

@@ -44,12 +44,21 @@ export async function createTask(req, res, next) {
       position: position || 0,
     });
 
+    const recipientId = (task.assignedTo && task.assignedTo.toString() !== req.user.id)
+      ? task.assignedTo.toString()
+      : (req.team?.leaderId?.toString() || req.user.id);
+
     // Non-blocking Kafka event — don't re-throw
     publishWorkspaceEvent('TASK_CREATED', {
       teamId,
       actorId: req.user.id,
       taskId: task._id,
-      metadata: { title: task.title, assignedTo: task.assignedTo },
+      recipientId,
+      metadata: {
+        title: task.title,
+        assignedTo: task.assignedTo,
+        teamName: req.team?.name || '',
+      },
     }).catch(() => {});
 
     logger.info(`Task created: ${task._id} for team ${teamId}`);
@@ -166,12 +175,21 @@ export async function updateTask(req, res, next) {
     Object.assign(task, updates);
     await task.save();
 
+    const recipientId = (task.assignedTo && task.assignedTo.toString() !== req.user.id)
+      ? task.assignedTo.toString()
+      : (req.team?.leaderId?.toString() || req.user.id);
+
     // Non-blocking Kafka event
     publishWorkspaceEvent('TASK_UPDATED', {
       teamId,
       actorId: req.user.id,
       taskId: task._id,
-      metadata: { updatedFields: Object.keys(updates) },
+      recipientId,
+      metadata: {
+        title: task.title,
+        updatedFields: Object.keys(updates),
+        teamName: req.team?.name || '',
+      },
     }).catch(() => {});
 
     return res.status(200).json({
@@ -261,12 +279,22 @@ export async function updateTaskStatus(req, res, next) {
     }
     await task.save();
 
+    const recipientId = (task.assignedTo && task.assignedTo.toString() !== req.user.id)
+      ? task.assignedTo.toString()
+      : (req.team?.leaderId?.toString() || req.user.id);
+
     // Non-blocking Kafka event
     publishWorkspaceEvent('TASK_STATUS_CHANGED', {
       teamId,
       actorId: req.user.id,
       taskId: task._id,
-      metadata: { previousStatus, newStatus: status },
+      recipientId,
+      metadata: {
+        title: task.title,
+        previousStatus,
+        newStatus: status,
+        teamName: req.team?.name || '',
+      },
     }).catch(() => {});
 
     return res.status(200).json({

@@ -28,7 +28,7 @@ const REFRESH_COOKIE_NAME = 'hackforge_refresh';
  */
 export async function register(req, res, next) {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, role, bio, experience, skills, expertise, availability } = req.body;
 
     // 1. Input validation
     const errors = validateRegister({ name, email, password });
@@ -42,12 +42,47 @@ export async function register(req, res, next) {
     // 3. Hash password
     const passwordHash = await hashPassword(password);
 
-    // 4. Create user — role is never taken from client body
+    // 4. Role selection: allow 'MENTOR' or 'USER', strictly disallow 'ADMIN'
+    const targetRole = String(role || '').toUpperCase() === 'MENTOR' ? 'MENTOR' : 'USER';
+
+    // Normalize skills/expertise
+    let userSkills = [];
+    const rawSkills = skills || expertise;
+    if (Array.isArray(rawSkills)) {
+      userSkills = rawSkills.map((s) => {
+        if (typeof s === 'string') {
+          return { name: s.trim(), proficiency: targetRole === 'MENTOR' ? 'EXPERT' : 'INTERMEDIATE', yearsExperience: targetRole === 'MENTOR' ? 5 : 2 };
+        }
+        return s;
+      }).filter((s) => s && s.name);
+    } else if (typeof rawSkills === 'string' && rawSkills.trim()) {
+      userSkills = rawSkills.split(',').map((s) => s.trim()).filter(Boolean).map((s) => ({
+        name: s,
+        proficiency: targetRole === 'MENTOR' ? 'EXPERT' : 'INTERMEDIATE',
+        yearsExperience: targetRole === 'MENTOR' ? 5 : 2,
+      }));
+    }
+
+    // Deduplicate skills by name
+    const seenSkillNames = new Set();
+    userSkills = userSkills.filter((s) => {
+      const lower = s.name.toLowerCase();
+      if (seenSkillNames.has(lower)) return false;
+      seenSkillNames.add(lower);
+      return true;
+    });
+
     const user = new User({
       name: name.trim(),
       email: normalizedEmail,
       passwordHash,
-      role: 'USER', // Hardcoded: ADMIN escalation blocked at controller layer
+      role: targetRole,
+      bio: typeof bio === 'string' ? bio.trim() : '',
+      experience: typeof experience === 'string' ? experience.trim() : '',
+      availability: availability && ['AVAILABLE', 'BUSY', 'NOT_LOOKING', 'FULL_TIME', 'PART_TIME', 'WEEKENDS', 'ADVISORY'].includes(String(availability).toUpperCase())
+        ? String(availability).toUpperCase()
+        : 'AVAILABLE',
+      skills: userSkills,
     });
 
     await user.save();

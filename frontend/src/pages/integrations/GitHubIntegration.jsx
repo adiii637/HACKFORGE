@@ -49,14 +49,39 @@ const GitHubIntegration = () => {
 
   useEffect(() => {
     fetchGitHubData();
+
+    // Listen for OAuth completion message from popup window
+    const handleMessage = (event) => {
+      if (event.data?.type === 'GITHUB_CONNECTED') {
+        toast.success('GitHub account connected successfully!');
+        fetchGitHubData();
+      } else if (event.data?.type === 'GITHUB_ERROR') {
+        toast.error(event.data?.error || 'GitHub connection failed');
+      }
+    };
+    window.addEventListener('message', handleMessage);
+
+    // Check query params if redirected directly
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('connected') === 'true') {
+      toast.success('GitHub account connected successfully!');
+      fetchGitHubData();
+    } else if (params.get('error')) {
+      toast.error(decodeURIComponent(params.get('error')));
+    }
+
+    return () => window.removeEventListener('message', handleMessage);
   }, [user]);
 
   const handleConnect = async () => {
     try {
       const res = await api.get('/api/integrations/github/connect');
-      if (res.data?.url) {
-        window.open(res.data.url, '_blank', 'width=600,height=700');
+      const oauthUrl = res.data?.url || res.data?.authorizationUrl;
+      if (oauthUrl) {
+        window.open(oauthUrl, '_blank', 'width=600,height=700');
         toast('Complete authorization in the opened GitHub window.');
+        // Poll for connection status after a few seconds
+        setTimeout(() => fetchGitHubData(), 5000);
       } else {
         toast.error('OAuth connection endpoint unavailable.');
       }

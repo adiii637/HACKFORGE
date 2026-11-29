@@ -19,6 +19,7 @@ export const config = {
 
   kafkaBroker: process.env.KAFKA_BROKER || 'localhost:9092',
   teamEventsTopic: process.env.TEAM_EVENTS_TOPIC || 'team-events',
+  workspaceEventsTopic: process.env.WORKSPACE_EVENTS_TOPIC || 'workspace-events',
 
   jwtAccessSecret:
     process.env.JWT_SECRET || 'your_jwt_secret_key_change_in_production_min_32_chars',

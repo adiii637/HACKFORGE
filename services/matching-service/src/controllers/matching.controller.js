@@ -15,6 +15,7 @@ import {
   fetchGitHubEvidence,
   fetchMentors,
 } from '../services/externalApi.js';
+import { publishEvent } from '../config/kafka.js';
 import {
   calculateCompatibility,
   calculateMentorCompatibility,
@@ -109,6 +110,8 @@ export async function getRecommendedTeams(req, res, next) {
       count: paginatedTeams.length,
       weights: config.weights,
       teams: paginatedTeams,
+      matches: paginatedTeams,
+      recommendations: paginatedTeams,
     };
 
     await setCache(cacheKey, payload, config.redis.recommendationsTtl);
@@ -282,6 +285,8 @@ export async function getRecommendedDevelopers(req, res, next) {
       count: paginatedDevs.length,
       weights: config.weights,
       developers: paginatedDevs,
+      matches: paginatedDevs,
+      recommendations: paginatedDevs,
     };
 
     await setCache(cacheKey, payload, config.redis.recommendationsTtl);
@@ -381,6 +386,35 @@ export async function getDeveloperCompatibility(req, res, next) {
 }
 
 /**
+ * GET /matching/mentors
+ * Returns all active mentors for directory browsing
+ */
+export async function listMentors(req, res, next) {
+  try {
+    const mentors = await fetchMentors(req.authHeader);
+    return res.status(200).json({
+      success: true,
+      count: mentors.length,
+      mentors: mentors.map((mentor) => ({
+        mentor: {
+          id: mentor._id || mentor.id,
+          name: mentor.name,
+          title: mentor.title || mentor.experience || 'Technical Mentor',
+          skills: mentor.skills || [],
+          domains: mentor.domains || mentor.preferredDomains || [],
+          availability: mentor.availability || 'AVAILABLE',
+          bio: mentor.bio || '',
+          experience: mentor.experience || '',
+        },
+        matchScore: 90,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /matching/teams/:teamId/mentors
  * Returns ranked mentor recommendations for a team (Part D)
  */
@@ -403,11 +437,12 @@ export async function getRecommendedMentors(req, res, next) {
         mentor: {
           id: mentor._id || mentor.id,
           name: mentor.name,
-          title: mentor.title || 'Technical Mentor',
+          title: mentor.title || mentor.experience || 'Technical Mentor',
           skills: mentor.skills || [],
-          domains: mentor.domains || [],
+          domains: mentor.domains || mentor.preferredDomains || [],
           availability: mentor.availability || 'AVAILABLE',
           bio: mentor.bio || '',
+          experience: mentor.experience || '',
         },
         ...match,
       };
@@ -454,14 +489,51 @@ export async function createMentorRequest(req, res, next) {
       });
     }
 
+    // Verify mentor exists and has MENTOR role
+    const mentors = await fetchMentors(req.authHeader);
+    const targetMentor = mentors.find((m) => String(m._id || m.id) === String(mentorId));
+    if (!targetMentor) {
+      return res.status(400).json({
+        success: false,
+        message: 'Requested mentor is not a registered or active mentor on HackForge.',
+      });
+    }
+
+    // Prevent duplicate pending requests for the same team and mentor
+    const existing = await MentorRequest.findOne({
+      teamId,
+      mentorId,
+      status: 'PENDING',
+    });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'A mentorship request is already pending for this team with this mentor.',
+      });
+    }
+
     const request = await MentorRequest.create({
       teamId,
       teamName: team.name || '',
       leaderId,
       mentorId,
+      mentorName: targetMentor.name || 'Mentor',
       message: message || '',
       domain: domain || '',
       status: 'PENDING',
+    });
+
+    // Kafka event: notify mentor
+    await publishEvent('MENTORSHIP_REQUEST_CREATED', {
+      teamId,
+      teamName: team.name || '',
+      actorId: leaderId,
+      recipientId: mentorId,
+      requestId: request._id,
+      mentorId,
+      mentorName: targetMentor.name || 'Mentor',
+      leaderId,
+      message: message || '',
     });
 
     return res.status(201).json({
@@ -476,14 +548,23 @@ export async function createMentorRequest(req, res, next) {
 
 /**
  * GET /matching/mentor-requests
- * Lists mentor requests (supports ?teamId=... or ?mentorId=...)
+ * Lists mentor requests (supports ?teamId=... or ?mentorId=... or ?requestId=...)
  */
 export async function listMentorRequests(req, res, next) {
   try {
     const filter = {};
+
+    // Strict role-based isolation
+    if (req.user.role === 'MENTOR') {
+      filter.mentorId = req.user.id;
+    } else if (req.user.role !== 'ADMIN') {
+      filter.$or = [{ leaderId: req.user.id }, { mentorId: req.user.id }];
+    }
+
     if (req.query.teamId) filter.teamId = req.query.teamId;
-    if (req.query.mentorId) filter.mentorId = req.query.mentorId;
     if (req.query.status) filter.status = req.query.status.toUpperCase();
+    if (req.query.requestId) filter._id = req.query.requestId;
+    if (req.query._id) filter._id = req.query._id;
 
     const requests = await MentorRequest.find(filter).sort({ createdAt: -1 });
 
@@ -492,6 +573,23 @@ export async function listMentorRequests(req, res, next) {
       count: requests.length,
       requests,
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /matching/mentor-requests/:requestId
+ * Get specific mentor request details
+ */
+export async function getMentorRequestById(req, res, next) {
+  try {
+    const { requestId } = req.params;
+    const request = await MentorRequest.findById(requestId);
+    if (!request) {
+      return res.status(404).json({ success: false, message: 'Mentor request not found.' });
+    }
+    return res.status(200).json({ success: true, request });
   } catch (err) {
     next(err);
   }
@@ -518,8 +616,31 @@ export async function respondMentorRequest(req, res, next) {
       return res.status(404).json({ success: false, message: 'Mentor request not found.' });
     }
 
+    // Role check: only the targeted mentor (or admin) can accept/reject the request
+    if (req.user.role !== 'ADMIN' && String(request.mentorId) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the requested mentor can accept or reject this request.',
+      });
+    }
+
     request.status = status.toUpperCase();
     await request.save();
+
+    // Kafka event: notify team leader of decision
+    await publishEvent(
+      request.status === 'ACCEPTED' ? 'MENTORSHIP_REQUEST_ACCEPTED' : 'MENTORSHIP_REQUEST_REJECTED',
+      {
+        teamId: request.teamId,
+        teamName: request.teamName || '',
+        actorId: req.user.id,
+        recipientId: request.leaderId,
+        requestId: request._id,
+        mentorId: request.mentorId,
+        mentorName: request.mentorName || 'Mentor',
+        leaderId: request.leaderId,
+      }
+    );
 
     return res.status(200).json({
       success: true,

@@ -89,7 +89,8 @@ export async function updateWorkspace(req, res, next) {
 export async function addResource(req, res, next) {
   try {
     const { teamId } = req.params;
-    const { name, url, type } = req.body;
+    const name = req.body.name || req.body.title;
+    const { url, type } = req.body;
 
     if (!name || !url) {
       return res.status(400).json({

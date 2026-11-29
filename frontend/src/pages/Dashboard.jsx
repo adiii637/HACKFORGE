@@ -11,6 +11,8 @@ import {
   GitBranch,
   ShieldCheck,
   Award,
+  Trophy,
+  Calendar,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
@@ -27,6 +29,12 @@ const Dashboard = () => {
   const [notifications, setNotifications] = useState([]);
   const [hackathons, setHackathons] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (user?.role === 'MENTOR') {
+      navigate('/dashboard/mentor', { replace: true });
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -80,7 +88,15 @@ const Dashboard = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Button
+              onClick={() => navigate('/hackathons')}
+              variant="secondary"
+              icon={Trophy}
+              size="md"
+            >
+              Explore Hackathons
+            </Button>
             <Button
               onClick={() => navigate('/dashboard/teams')}
               variant="primary"
@@ -91,7 +107,7 @@ const Dashboard = () => {
             </Button>
             <Button
               onClick={() => navigate('/dashboard/ai/analyze')}
-              variant="secondary"
+              variant="ghost"
               icon={Sparkles}
               size="md"
             >
@@ -142,6 +158,68 @@ const Dashboard = () => {
             <div className="text-xs text-slate-400">Ready to Analyze</div>
           </div>
         </Card>
+      </div>
+
+      {/* Featured Hackathons Showcase */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-400" />
+            <h2 className="text-lg font-bold text-slate-100">Featured Hackathons</h2>
+          </div>
+          <Link
+            to="/hackathons"
+            className="text-xs text-violet-400 hover:text-violet-300 font-semibold flex items-center gap-1"
+          >
+            Explore all {hackathons.length > 0 ? `(${hackathons.length}+)` : ''} &rarr;
+          </Link>
+        </div>
+
+        {hackathons.length === 0 ? (
+          <p className="text-xs text-slate-500 italic">No published hackathons found.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {hackathons.slice(0, 3).map((h) => {
+              const hId = h._id || h.id;
+              return (
+                <Card key={hId} hover className="flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <Badge color="purple" size="sm">
+                        {h.status || 'UPCOMING'}
+                      </Badge>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {h.organizer || 'Ecosystem'}
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-bold text-slate-100 mb-1">{h.title}</h3>
+                    <p className="text-xs text-slate-400 line-clamp-2 mb-3">
+                      {h.description || 'Global developer competition.'}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1 mb-4">
+                      {(h.themes || []).slice(0, 3).map((t, i) => (
+                        <span
+                          key={i}
+                          className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Link to={`/hackathons/${hId}`}>
+                    <Button variant="secondary" size="sm" className="w-full" icon={ArrowRight}>
+                      View Challenges
+                    </Button>
+                  </Link>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Main Content Grid */}

@@ -11,7 +11,8 @@
 const store = new Map();
 
 const WINDOW_MS = 15 * 60 * 1000; // 15-minute sliding window
-const MAX_REQUESTS = 20; // attempts per window per IP
+const isDevOrTest = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+const MAX_REQUESTS = isDevOrTest ? 1000 : 20; // Allow 1000 in dev/test to support E2E suites
 
 function getKey(ip, endpoint) {
   return `${ip}:${endpoint}`;
@@ -42,9 +43,16 @@ export function resetRateLimiter() {
  * Uses IP address from x-forwarded-for (set by our API Gateway) or req.ip.
  */
 export function rateLimiter(maxRequests = MAX_REQUESTS, windowMs = WINDOW_MS) {
+  const effectiveLimit = isDevOrTest ? 1000 : maxRequests;
   return (req, res, next) => {
-    // In automated testing environment, do not throttle unit tests
-    if (process.env.NODE_ENV === 'test' && !req.headers['x-test-rate-limit']) {
+    // In production, header-based bypass is strictly prohibited.
+    // In dev or test environments, allow bypass for automated integration test suites.
+    const isTestOrDev = process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development';
+    if (
+      isTestOrDev &&
+      req.headers['x-test-bypass-rate-limit'] === 'true' &&
+      !req.headers['x-test-rate-limit']
+    ) {
       return next();
     }
 
@@ -63,7 +71,7 @@ export function rateLimiter(maxRequests = MAX_REQUESTS, windowMs = WINDOW_MS) {
 
     store.set(key, entry);
 
-    if (entry.count > maxRequests) {
+    if (entry.count > effectiveLimit) {
       res.setHeader('Retry-After', Math.ceil(windowMs / 1000));
       return res.status(429).json({
         success: false,

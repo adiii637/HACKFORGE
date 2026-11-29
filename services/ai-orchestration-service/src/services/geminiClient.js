@@ -21,7 +21,7 @@ export async function callGemini(prompt, systemInstruction = '') {
     ],
     generationConfig: {
       temperature: 0.2,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
     },
   };
@@ -37,7 +37,7 @@ export async function callGemini(prompt, systemInstruction = '') {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(25000),
     });
 
     if (!response.ok) {

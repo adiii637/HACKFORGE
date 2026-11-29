@@ -125,6 +125,10 @@ const hackathonSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    isPublished: {
+      type: Boolean,
+      default: true,
+    },
     createdBy: {
       type: String,
       required: true,

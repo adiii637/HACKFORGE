@@ -1,12 +1,14 @@
 import TeamInvitation from '../models/TeamInvitation.js';
 import Team from '../models/Team.js';
 import { publishEvent } from '../config/kafka.js';
+import { config } from '../config/env.js';
 
 export async function createInvitation(req, res, next) {
   try {
     const { id: teamId } = req.params;
     const inviterId = req.user.id;
-    const { inviteeId, message } = req.body;
+    const { message } = req.body;
+    const inviteeId = req.body.inviteeId || req.body.userId;
 
     if (!inviteeId) {
       return res.status(400).json({ success: false, message: 'inviteeId is required' });
@@ -15,6 +17,24 @@ export async function createInvitation(req, res, next) {
     if (inviterId === inviteeId) {
       return res.status(400).json({ success: false, message: 'Cannot invite yourself to your team' });
     }
+
+    // Role separation: Verify target user is not a mentor
+    try {
+      const authHeader = req.headers.authorization;
+      const userRes = await fetch(`${config.authServiceUrl}/users/${inviteeId}`, {
+        headers: authHeader ? { Authorization: authHeader } : {},
+      });
+      if (userRes.ok) {
+        const userData = await userRes.json();
+        const userRole = userData.user?.role || userData.developer?.role || userData.role;
+        if (userRole === 'MENTOR') {
+          return res.status(400).json({
+            success: false,
+            message: 'Mentors cannot be invited to join a project team as members. Please request mentorship via the Mentor Network.',
+          });
+        }
+      }
+    } catch {}
 
     const team = await Team.findById(teamId);
     if (!team) {
@@ -111,10 +131,16 @@ export async function getMyInvitations(req, res, next) {
 export async function respondToInvitation(req, res, next) {
   try {
     const { invitationId } = req.params;
-    const { action } = req.body; // 'ACCEPT' or 'REJECT'
+    let action = req.body.action || req.body.status;
     const userId = req.user.id;
 
-    if (!['ACCEPT', 'REJECT'].includes(action?.toUpperCase())) {
+    if (typeof action === 'string') {
+      action = action.trim().toUpperCase();
+      if (action === 'ACCEPTED') action = 'ACCEPT';
+      if (action === 'REJECTED') action = 'REJECT';
+    }
+
+    if (!['ACCEPT', 'REJECT'].includes(action)) {
       return res.status(400).json({
         success: false,
         message: 'Action must be "ACCEPT" or "REJECT"',
@@ -134,6 +160,13 @@ export async function respondToInvitation(req, res, next) {
       });
     }
 
+    if (action === 'ACCEPT' && req.user.role === 'MENTOR') {
+      return res.status(403).json({
+        success: false,
+        message: 'Mentors cannot join teams as members.',
+      });
+    }
+
     if (invitation.status !== 'PENDING') {
       return res.status(400).json({
         success: false,
@@ -141,7 +174,7 @@ export async function respondToInvitation(req, res, next) {
       });
     }
 
-    if (action.toUpperCase() === 'REJECT') {
+    if (action === 'REJECT') {
       invitation.status = 'REJECTED';
       await invitation.save();
       return res.status(200).json({

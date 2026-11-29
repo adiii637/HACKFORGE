@@ -22,6 +22,7 @@ export async function createHackathon(req, res, next) {
       bannerUrl,
       status,
       isFeatured,
+      isPublished,
     } = req.body;
 
     if (!title || !description || !organizer || !registrationDeadline || !eventStartDate || !eventEndDate) {
@@ -58,6 +59,7 @@ export async function createHackathon(req, res, next) {
       bannerUrl: bannerUrl || '',
       status: status || 'UPCOMING',
       isFeatured: Boolean(isFeatured),
+      isPublished: isPublished !== undefined ? Boolean(isPublished) : true,
       createdBy: req.user.id,
     });
 
@@ -81,6 +83,16 @@ export async function listHackathons(req, res, next) {
     const skip = (page - 1) * limit;
 
     const filter = {};
+    const isAdmin = req.user?.role === 'ADMIN';
+    const includeDrafts = isAdmin && req.query.includeDrafts === 'true';
+
+    if (!includeDrafts) {
+      filter.isPublished = { $ne: false };
+    } else if (req.query.isPublished === 'true') {
+      filter.isPublished = true;
+    } else if (req.query.isPublished === 'false') {
+      filter.isPublished = false;
+    }
 
     if (req.query.mode) {
       filter.mode = req.query.mode.toUpperCase();
@@ -98,16 +110,26 @@ export async function listHackathons(req, res, next) {
       filter.organizer = new RegExp(req.query.organizer.trim(), 'i');
     }
 
-    const [hackathons, total] = await Promise.all([
+    const queries = [
       Hackathon.find(filter)
         .sort({ isFeatured: -1, eventStartDate: 1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Hackathon.countDocuments(filter),
-    ]);
+    ];
 
-    return res.status(200).json({
+    if (isAdmin) {
+      queries.push(
+        Hackathon.countDocuments({}),
+        Hackathon.countDocuments({ isPublished: { $ne: false } }),
+        Hackathon.countDocuments({ isPublished: false })
+      );
+    }
+
+    const [hackathons, total, allCount, publishedCount, draftCount] = await Promise.all(queries);
+
+    const response = {
       success: true,
       page,
       limit,
@@ -115,7 +137,17 @@ export async function listHackathons(req, res, next) {
       totalPages: Math.ceil(total / limit),
       count: hackathons.length,
       hackathons,
-    });
+    };
+
+    if (isAdmin) {
+      response.stats = {
+        total: allCount,
+        published: publishedCount,
+        draft: draftCount,
+      };
+    }
+
+    return res.status(200).json(response);
   } catch (err) {
     next(err);
   }
@@ -137,7 +169,7 @@ export async function getHackathonById(req, res, next) {
     }
 
     const hackathon = await Hackathon.findOne(query).lean();
-    if (!hackathon) {
+    if (!hackathon || (hackathon.isPublished === false && req.user?.role !== 'ADMIN')) {
       return next();
     }
 
@@ -158,6 +190,10 @@ export async function searchHackathons(req, res, next) {
     const skip = (page - 1) * limit;
 
     const filter = {};
+    const isAdmin = req.user?.role === 'ADMIN';
+    if (!(isAdmin && req.query.includeDrafts === 'true')) {
+      filter.isPublished = { $ne: false };
+    }
 
     if (q && q.trim()) {
       filter.$or = [
@@ -212,6 +248,7 @@ export async function searchHackathons(req, res, next) {
 export async function getFeaturedHackathons(req, res, next) {
   try {
     const featured = await Hackathon.find({
+      isPublished: { $ne: false },
       $or: [{ isFeatured: true }, { status: 'UPCOMING' }],
     })
       .sort({ isFeatured: -1, eventStartDate: 1 })
@@ -233,8 +270,8 @@ export async function getProblemStatements(req, res, next) {
     const { id } = req.params;
     let query = id.match(/^[0-9a-fA-F]{24}$/) ? { $or: [{ _id: id }, { slug: id }] } : { slug: id };
 
-    const hackathon = await Hackathon.findOne(query, 'problemStatements title slug').lean();
-    if (!hackathon) {
+    const hackathon = await Hackathon.findOne(query, 'problemStatements title slug isPublished').lean();
+    if (!hackathon || (hackathon.isPublished === false && req.user?.role !== 'ADMIN')) {
       return res.status(404).json({ success: false, message: 'Hackathon not found' });
     }
 

@@ -51,20 +51,21 @@ const MentorsIntegration = () => {
   }, []);
 
   useEffect(() => {
-    if (!selectedTeamId) return;
-
-    const fetchMentorsForTeam = async () => {
+    const fetchMentorsList = async () => {
       try {
-        const res = await api.get(`/api/matching/teams/${selectedTeamId}/mentors`);
+        const endpoint = selectedTeamId
+          ? `/api/matching/teams/${selectedTeamId}/mentors`
+          : '/api/matching/mentors';
+        const res = await api.get(endpoint);
         const list = res.data?.mentors || res.data?.matches || [];
         setMentors(Array.isArray(list) ? list : []);
       } catch (err) {
-        console.warn('Failed to fetch mentors for team:', err);
+        console.warn('Failed to fetch mentors:', err);
         setMentors([]);
       }
     };
 
-    fetchMentorsForTeam();
+    fetchMentorsList();
   }, [selectedTeamId]);
 
   const handleOpenRequestModal = (mentor) => {
@@ -161,9 +162,12 @@ const MentorsIntegration = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {mentors.map((m, i) => {
-              const mUser = m.user || m;
+              const mUser = m.mentor || m.user || m;
               const mentorId = mUser._id || mUser.id;
-              const matchScore = Math.round(m.compatibilityScore || m.score || 90);
+              const matchScore = Math.round(m.matchScore || m.compatibilityScore || m.score || 92);
+              const mentorSkills = Array.isArray(mUser.skills)
+                ? mUser.skills.map((s) => (typeof s === 'string' ? s : s?.name || '')).filter(Boolean)
+                : ['System Design', 'Architecture'];
 
               return (
                 <Card key={mentorId || i} hover className="flex flex-col justify-between">
@@ -173,7 +177,7 @@ const MentorsIntegration = () => {
                         <Avatar name={mUser.name || 'Mentor'} size="lg" />
                         <div>
                           <h4 className="text-sm font-bold text-slate-100">{mUser.name}</h4>
-                          <p className="text-xs text-slate-400">{mUser.company || 'Tech Lead'}</p>
+                          <p className="text-xs text-slate-400">{mUser.title || mUser.experience || 'Technical Mentor'}</p>
                         </div>
                       </div>
                       <Badge color="purple" size="sm">
@@ -186,13 +190,13 @@ const MentorsIntegration = () => {
                     </p>
 
                     <div className="flex flex-wrap gap-1.5 mb-6">
-                      {(mUser.skills || ['System Design', 'AI', 'Cloud Architecture']).map(
-                        (s, j) => (
+                      {mentorSkills.map(
+                        (skillName, j) => (
                           <span
                             key={j}
                             className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] text-slate-300"
                           >
-                            {s}
+                            {skillName}
                           </span>
                         )
                       )}
@@ -200,7 +204,13 @@ const MentorsIntegration = () => {
                   </div>
 
                   <Button
-                    onClick={() => handleOpenRequestModal(mUser)}
+                    onClick={() => {
+                      if (!selectedTeamId && teams.length === 0) {
+                        toast.error('Please create a project team first to request mentorship.');
+                        return;
+                      }
+                      handleOpenRequestModal(mUser);
+                    }}
                     variant="primary"
                     size="sm"
                     className="w-full"

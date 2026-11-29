@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   FileText,
   Layers,
+  Plus,
+  Compass,
 } from 'lucide-react';
 import api from '../api/client';
 import Card from '../components/ui/Card';
@@ -154,19 +156,51 @@ const HackathonDetails = () => {
           </div>
 
           {/* Action CTAs */}
-          <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
+          <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
             <Button
-              onClick={() => navigate('/dashboard/teams/discover')}
+              onClick={() => {
+                const firstPs = problemStatements[0] || hackathon.problemStatements?.[0];
+                navigate('/dashboard/ai/analyze', {
+                  state: {
+                    problemStatement: firstPs?.description || firstPs?.title || hackathon.description,
+                    constraints: firstPs?.constraints || '',
+                  },
+                });
+              }}
               variant="primary"
-              size="lg"
+              size="md"
+              icon={Sparkles}
+            >
+              Analyze Problem with AI
+            </Button>
+            <Button
+              onClick={() => navigate('/dashboard/matching')}
+              variant="secondary"
+              size="md"
               icon={Users}
             >
-              Find / Form a Team
+              Find Teammates
+            </Button>
+            <Button
+              onClick={() => navigate('/dashboard/teams')}
+              variant="secondary"
+              size="md"
+              icon={Plus}
+            >
+              Create a Team
+            </Button>
+            <Button
+              onClick={() => navigate('/dashboard/teams/discover')}
+              variant="secondary"
+              size="md"
+              icon={Compass}
+            >
+              Discover Existing Teams
             </Button>
             <Button
               onClick={toggleBookmark}
-              variant="secondary"
-              size="md"
+              variant="ghost"
+              size="sm"
               icon={Bookmark}
               className={isBookmarked ? 'border-violet-500 text-violet-300' : ''}
             >

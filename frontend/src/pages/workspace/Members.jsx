@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useOutletContext } from 'react-router-dom';
-import { Users, UserPlus, Check, X, Shield, Crown, Mail } from 'lucide-react';
+import {
+  Users,
+  UserPlus,
+  Check,
+  X,
+  Shield,
+  Crown,
+  Search,
+  Filter,
+  Sparkles,
+  GitBranch,
+  Send,
+} from 'lucide-react';
 import api from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/ui/Card';
@@ -21,16 +33,24 @@ const Members = () => {
   const [joinRequests, setJoinRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [respondingReqId, setRespondingReqId] = useState(null);
 
-  // Invite state
-  const [inviteUserId, setInviteUserId] = useState('');
+  // Developer Discovery State
+  const [developers, setDevelopers] = useState([]);
+  const [devLoading, setDevLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSkill, setSelectedSkill] = useState('');
+  const [selectedAvailability, setSelectedAvailability] = useState('');
+  const [selectedDeveloper, setSelectedDeveloper] = useState(null);
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviting, setInviting] = useState(false);
 
+  const leaderId = team?.leaderId || team?.leader?._id || team?.leader;
   const isLeader =
-    team?.leader === user?._id ||
-    team?.leader === user?.id ||
-    team?.leader?._id === user?._id;
+    leaderId === user?._id ||
+    leaderId === user?.id ||
+    (leaderId && user?._id && String(leaderId) === String(user._id)) ||
+    (leaderId && user?.id && String(leaderId) === String(user.id));
 
   const fetchMembersAndRequests = async () => {
     setLoading(true);
@@ -60,9 +80,40 @@ const Members = () => {
     fetchMembersAndRequests();
   }, [teamId, isLeader]);
 
-  const handleRespondRequest = async (requestId, status) => {
+  // Load registered developers when invite modal is opened
+  const fetchDevelopers = async () => {
+    setDevLoading(true);
     try {
+      const params = new URLSearchParams();
+      params.append('role', 'USER');
+      if (searchQuery.trim()) params.append('search', searchQuery.trim());
+      if (selectedSkill.trim()) params.append('skill', selectedSkill.trim());
+      if (selectedAvailability.trim()) params.append('availability', selectedAvailability.trim());
+
+      const res = await api.get(`/api/users?${params.toString()}`);
+      const list = res.data?.developers || [];
+      setDevelopers(list);
+    } catch (err) {
+      console.error('Failed to load developers:', err);
+      setDevelopers([]);
+    } finally {
+      setDevLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (inviteModalOpen) {
+      fetchDevelopers();
+    }
+  }, [inviteModalOpen, searchQuery, selectedSkill, selectedAvailability]);
+
+  const handleRespondRequest = async (requestId, status) => {
+    if (respondingReqId) return;
+    setRespondingReqId(requestId);
+    try {
+      const action = status === 'ACCEPTED' ? 'ACCEPT' : 'REJECT';
       const res = await api.patch(`/api/teams/${teamId}/join-requests/${requestId}`, {
+        action,
         status, // 'ACCEPTED' | 'REJECTED'
       });
       if (res.data?.success) {
@@ -72,24 +123,30 @@ const Members = () => {
         toast.error(res.data?.message || 'Action failed');
       }
     } catch (err) {
-      toast.error('Failed to process request');
+      toast.error(err.response?.data?.message || 'Failed to process request');
+    } finally {
+      setRespondingReqId(null);
     }
   };
 
   const handleSendInvite = async (e) => {
     e.preventDefault();
-    if (!inviteUserId.trim()) return;
+    if (!selectedDeveloper) {
+      toast.error('Please select a developer to invite.');
+      return;
+    }
 
     setInviting(true);
     try {
       const res = await api.post(`/api/teams/${teamId}/invitations`, {
-        userId: inviteUserId.trim(),
-        message: inviteMessage || 'Join our hackathon squad on HackForge!',
+        inviteeId: selectedDeveloper.id,
+        userId: selectedDeveloper.id,
+        message: inviteMessage || `Hey ${selectedDeveloper.name}, join our hackathon squad on HackForge!`,
       });
       if (res.data?.success) {
-        toast.success('Invitation dispatched successfully');
+        toast.success(`Invitation dispatched to ${selectedDeveloper.name}!`);
         setInviteModalOpen(false);
-        setInviteUserId('');
+        setSelectedDeveloper(null);
         setInviteMessage('');
       } else {
         toast.error(res.data?.message || 'Failed to dispatch invite');
@@ -105,6 +162,10 @@ const Members = () => {
     return <LoadingSpinner text="Retrieving team roster..." size="lg" />;
   }
 
+  // Filter out members who are already in the team
+  const existingMemberIds = new Set(members.map((m) => m.userId || m.user?.id || m.user?._id));
+  const availableCandidates = developers.filter((d) => !existingMemberIds.has(d.id));
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -118,43 +179,51 @@ const Members = () => {
 
         {isLeader && (
           <Button
-            onClick={() => setInviteModalOpen(true)}
+            onClick={() => {
+              setSelectedDeveloper(null);
+              setInviteMessage('');
+              setInviteModalOpen(true);
+            }}
             variant="primary"
-            size="sm"
             icon={UserPlus}
+            size="sm"
           >
-            Invite Member
+            Discover & Invite Developers
           </Button>
         )}
       </div>
 
       {/* Members Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {members.map((m, i) => {
-          const mUser = m.user || m;
-          const memberId = mUser._id || mUser.id;
-          const isMemberLeader =
-            memberId === team?.leader || memberId === team?.leader?._id;
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {members.map((m, idx) => {
+          const memUser = m.user || {};
+          const isMemLeader =
+            m.role === 'LEADER' ||
+            m.userId === leaderId ||
+            memUser._id === leaderId ||
+            memUser.id === leaderId;
 
           return (
-            <Card key={memberId || i} hover className="flex items-center gap-4">
-              <Avatar name={mUser.name || mUser.email || 'Member'} size="lg" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-bold text-slate-100 truncate">
-                    {mUser.name || 'Hacker'}
-                  </h4>
-                  {isMemberLeader && (
-                    <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  )}
-                </div>
-                <p className="text-xs text-slate-400 truncate">{mUser.email}</p>
-                <div className="mt-2">
-                  <Badge color={isMemberLeader ? 'purple' : 'default'} size="sm">
-                    {isMemberLeader ? 'Leader' : m.role || 'Member'}
-                  </Badge>
+            <Card key={idx} className="flex items-center justify-between p-4">
+              <div className="flex items-center gap-3">
+                <Avatar name={memUser.name || 'Hacker'} size="md" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-bold text-slate-100">{memUser.name || 'Hacker'}</h4>
+                    {isMemLeader && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                        <Crown className="w-3 h-3" />
+                        Leader
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">{memUser.email || 'Verified Hacker'}</p>
                 </div>
               </div>
+
+              <Badge color={isMemLeader ? 'purple' : 'blue'} size="sm">
+                {isMemLeader ? 'SQUAD LEADER' : 'CONTRIBUTOR'}
+              </Badge>
             </Card>
           );
         })}
@@ -162,14 +231,16 @@ const Members = () => {
 
       {/* Pending Join Requests (Leader Only) */}
       {isLeader && (
-        <div className="space-y-4">
-          <h3 className="text-base font-bold text-slate-200 flex items-center gap-2">
-            <Mail className="w-4 h-4 text-violet-400" />
-            Pending Join Requests ({joinRequests.filter((r) => r.status === 'PENDING').length})
-          </h3>
+        <div className="space-y-4 pt-6 border-t border-slate-800">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-violet-400" />
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
+              Pending Join Requests ({joinRequests.filter((r) => r.status === 'PENDING').length})
+            </h3>
+          </div>
 
           {joinRequests.filter((r) => r.status === 'PENDING').length === 0 ? (
-            <p className="text-xs text-slate-500 italic">No pending applications at this time.</p>
+            <p className="text-xs text-slate-500 italic">No incoming join requests at this time.</p>
           ) : (
             <div className="space-y-3">
               {joinRequests
@@ -198,6 +269,8 @@ const Members = () => {
                       <div className="flex items-center gap-2">
                         <Button
                           onClick={() => handleRespondRequest(reqId, 'ACCEPTED')}
+                          disabled={Boolean(respondingReqId)}
+                          loading={respondingReqId === reqId}
                           variant="success"
                           size="sm"
                           icon={Check}
@@ -206,6 +279,7 @@ const Members = () => {
                         </Button>
                         <Button
                           onClick={() => handleRespondRequest(reqId, 'REJECTED')}
+                          disabled={Boolean(respondingReqId)}
                           variant="danger"
                           size="sm"
                           icon={X}
@@ -221,44 +295,166 @@ const Members = () => {
         </div>
       )}
 
-      {/* Invite Modal */}
+      {/* Developer Discovery & Invitation Modal */}
       <Modal
         isOpen={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
-        title="Invite Teammate by ID"
+        title="Discover & Invite Registered Developers"
       >
-        <form onSubmit={handleSendInvite} className="space-y-4">
-          <Input
-            label="Target User ID"
-            placeholder="e.g. 660f1b2c3d4e5f6a7b8c9d0e"
-            value={inviteUserId}
-            onChange={(e) => setInviteUserId(e.target.value)}
-            required
-            helperText="Direct dispatch via Kafka notification bus"
-          />
+        <div className="space-y-4">
+          <p className="text-xs text-slate-400">
+            Browse registered HackForge developers by tech stack, experience, and sprint availability.
+          </p>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
-              Invitation Note
-            </label>
-            <textarea
-              rows="3"
-              className="w-full rounded-xl bg-slate-900 border border-slate-800 p-3 text-sm text-slate-100 focus:outline-none focus:border-violet-500"
-              placeholder="Tell them about your project vision..."
-              value={inviteMessage}
-              onChange={(e) => setInviteMessage(e.target.value)}
-            />
+          {/* Search & Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-1">
+              <Input
+                placeholder="Search by name/bio..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                icon={Search}
+              />
+            </div>
+            <div>
+              <select
+                value={selectedSkill}
+                onChange={(e) => setSelectedSkill(e.target.value)}
+                className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-200 focus:outline-none focus:border-violet-500"
+              >
+                <option value="">All Technical Skills</option>
+                <option value="React">React</option>
+                <option value="Node.js">Node.js</option>
+                <option value="Python">Python</option>
+                <option value="Kafka">Kafka</option>
+                <option value="MongoDB">MongoDB</option>
+                <option value="Docker">Docker</option>
+                <option value="TypeScript">TypeScript</option>
+              </select>
+            </div>
+            <div>
+              <select
+                value={selectedAvailability}
+                onChange={(e) => setSelectedAvailability(e.target.value)}
+                className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-200 focus:outline-none focus:border-violet-500"
+              >
+                <option value="">All Availabilities</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="FULL_TIME">Full Time</option>
+                <option value="PART_TIME">Part Time</option>
+                <option value="WEEKENDS">Weekends Only</option>
+                <option value="ADVISORY">Advisory / Mentoring</option>
+              </select>
+            </div>
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3">
-            <Button variant="ghost" onClick={() => setInviteModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={inviting}>
-              Send Invitation
-            </Button>
+          {/* Candidates List */}
+          <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+            {devLoading ? (
+              <div className="py-6 text-center text-xs text-slate-400">Searching developers...</div>
+            ) : availableCandidates.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500">
+                No matching available developers found. Try adjusting your filters.
+              </div>
+            ) : (
+              availableCandidates.map((dev) => {
+                const isSelected = selectedDeveloper?.id === dev.id;
+                return (
+                  <div
+                    key={dev.id}
+                    onClick={() => setSelectedDeveloper(dev)}
+                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                      isSelected
+                        ? 'bg-violet-600/15 border-violet-500 shadow-md shadow-violet-500/10'
+                        : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar name={dev.name} size="md" />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-100">{dev.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                            {dev.experience || 'INTERMEDIATE'}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium">
+                            {dev.availability || 'AVAILABLE'}
+                          </span>
+                        </div>
+                        {dev.bio && (
+                          <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{dev.bio}</p>
+                        )}
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {(dev.skills || []).slice(0, 4).map((s, i) => (
+                            <span
+                              key={i}
+                              className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800/80 text-violet-300"
+                            >
+                              {typeof s === 'string' ? s : s?.name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
+                        isSelected
+                          ? 'bg-violet-600 text-white'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {isSelected ? 'Selected' : 'Select'}
+                    </button>
+                  </div>
+                );
+              })
+            )}
           </div>
-        </form>
+
+          {/* Invitation Form if selected */}
+          {selectedDeveloper && (
+            <form onSubmit={handleSendInvite} className="pt-3 border-t border-slate-800 space-y-3">
+              <div className="p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/20 text-xs text-violet-200 flex items-center justify-between">
+                <span>
+                  Inviting: <strong>{selectedDeveloper.name}</strong>
+                </span>
+                <span className="text-[10px] text-violet-400">
+                  {selectedDeveloper.availability || 'Available'}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Invitation Note (Optional)
+                </label>
+                <textarea
+                  rows="2"
+                  className="w-full rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-100 focus:outline-none focus:border-violet-500"
+                  placeholder="Tell them why you'd like them on the squad..."
+                  value={inviteMessage}
+                  onChange={(e) => setInviteMessage(e.target.value)}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button variant="ghost" size="sm" onClick={() => setInviteModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  loading={inviting}
+                  icon={Send}
+                >
+                  Dispatch Invitation
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
       </Modal>
     </div>
   );

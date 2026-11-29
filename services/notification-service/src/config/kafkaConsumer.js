@@ -51,6 +51,62 @@ function buildNotificationData(event) {
         title: 'Team Invitation Received 📩',
         message: `You have been invited to join team "${teamName}".`,
       };
+    case 'TASK_CREATED':
+      return {
+        recipientId: recipientId || actorId,
+        title: 'Task Created 📋',
+        message: metadata.assignedTo && metadata.assignedTo === recipientId
+          ? `You were assigned to task "${metadata.title || 'New Task'}" in team "${teamName}".`
+          : `New task "${metadata.title || 'New Task'}" was created in team "${teamName}".`,
+      };
+    case 'TASK_UPDATED':
+      return {
+        recipientId: recipientId || actorId,
+        title: 'Task Updated ✏️',
+        message: `Task "${metadata.title || 'Task'}" in team "${teamName}" was updated.`,
+      };
+    case 'TASK_STATUS_CHANGED':
+      return {
+        recipientId: recipientId || actorId,
+        title: 'Task Status Updated 🔄',
+        message: `Task "${metadata.title || 'Task'}" in team "${teamName}" moved to ${metadata.newStatus || 'new status'}.`,
+      };
+    case 'MILESTONE_COMPLETED':
+      return {
+        recipientId: recipientId || actorId,
+        title: 'Milestone Completed 🏆',
+        message: `Milestone "${metadata.title || 'Milestone'}" was completed in team "${teamName}"!`,
+      };
+    case 'WORKSPACE_UPDATED':
+      return {
+        recipientId: recipientId || actorId,
+        title: 'Workspace Updated ⚙️',
+        message: `Project workspace for team "${teamName}" was updated.`,
+      };
+    case 'MENTORSHIP_REQUEST_CREATED':
+      return {
+        recipientId,
+        title: 'New Mentorship Request 🎓',
+        message: `Team "${teamName}" requested your mentorship.`,
+      };
+    case 'MENTORSHIP_REQUEST_ACCEPTED':
+      return {
+        recipientId,
+        title: 'Mentorship Request Accepted 🤝',
+        message: `${metadata.mentorName || 'Your requested mentor'} accepted mentorship for team "${teamName}".`,
+      };
+    case 'MENTORSHIP_REQUEST_REJECTED':
+      return {
+        recipientId,
+        title: 'Mentorship Request Declined',
+        message: `${metadata.mentorName || 'The mentor'} is unable to mentor team "${teamName}" at this time.`,
+      };
+    case 'NEW_CHAT_MESSAGE':
+      return {
+        recipientId,
+        title: `Message in "${teamName}" 💬`,
+        message: `${metadata.senderName || 'Teammate'}: ${metadata.contentSnippet || 'Sent a message'}`,
+      };
     default:
       return {
         recipientId: recipientId || actorId,
@@ -60,20 +116,24 @@ function buildNotificationData(event) {
   }
 }
 
-async function ensureTopicExists() {
+async function ensureTopicsExist() {
   const admin = kafka.admin();
   try {
     await admin.connect();
-    const topics = await admin.listTopics();
-    if (!topics.includes(config.teamEventsTopic)) {
+    const existingTopics = await admin.listTopics();
+    const topicsToCreate = [config.teamEventsTopic, config.workspaceEventsTopic]
+      .filter((t) => !existingTopics.includes(t))
+      .map((topic) => ({ topic, numPartitions: 1, replicationFactor: 1 }));
+
+    if (topicsToCreate.length > 0) {
       await admin.createTopics({
-        topics: [{ topic: config.teamEventsTopic, numPartitions: 1, replicationFactor: 1 }],
+        topics: topicsToCreate,
         waitForLeaders: true,
       });
-      logger.info(`[KAFKA ADMIN] Created topic "${config.teamEventsTopic}"`);
+      logger.info(`[KAFKA ADMIN] Created topics: ${topicsToCreate.map((t) => t.topic).join(', ')}`);
     }
   } catch (err) {
-    logger.warn(`[KAFKA ADMIN WARN] Could not ensure topic: ${err.message}`);
+    logger.warn(`[KAFKA ADMIN WARN] Could not ensure topics: ${err.message}`);
   } finally {
     try {
       await admin.disconnect();
@@ -86,7 +146,7 @@ export async function startConsumer() {
     return consumer;
   }
 
-  await ensureTopicExists();
+  await ensureTopicsExist();
 
   consumer = kafka.consumer({
     groupId: 'notification-service-group',
@@ -99,10 +159,10 @@ export async function startConsumer() {
     logger.info(`[KAFKA] Consumer connected to broker ${config.kafkaBroker}`);
 
     await consumer.subscribe({
-      topic: config.teamEventsTopic,
+      topics: [config.teamEventsTopic, config.workspaceEventsTopic],
       fromBeginning: false,
     });
-    logger.info(`[KAFKA] Subscribed to topic "${config.teamEventsTopic}"`);
+    logger.info(`[KAFKA] Subscribed to topics: "${config.teamEventsTopic}", "${config.workspaceEventsTopic}"`);
 
     await consumer.run({
       eachMessage: async ({ topic, partition, message }) => {
@@ -131,19 +191,38 @@ export async function startConsumer() {
             return;
           }
 
+          let relatedEntityType = 'TEAM';
+          let relatedEntityId = teamId || null;
+          if (eventType.startsWith('TASK_')) {
+            relatedEntityType = 'TASK';
+            relatedEntityId = event.taskId || teamId || null;
+          } else if (eventType.startsWith('MILESTONE_')) {
+            relatedEntityType = 'MILESTONE';
+            relatedEntityId = event.milestoneId || teamId || null;
+          } else if (eventType.startsWith('WORKSPACE_')) {
+            relatedEntityType = 'WORKSPACE';
+            relatedEntityId = teamId || null;
+          } else if (eventType.startsWith('MENTORSHIP_')) {
+            relatedEntityType = 'MENTORSHIP';
+            relatedEntityId = metadata.requestId || teamId || null;
+          } else if (eventType === 'NEW_CHAT_MESSAGE') {
+            relatedEntityType = 'CHAT';
+            relatedEntityId = teamId || null;
+          }
+
           const notification = await Notification.create({
             eventId,
             recipientId: notificationData.recipientId,
             type: eventType,
             title: notificationData.title,
             message: notificationData.message,
-            relatedEntityId: teamId || null,
-            relatedEntityType: 'TEAM',
+            relatedEntityId,
+            relatedEntityType,
             metadata: metadata || {},
           });
 
           logger.info(
-            `[KAFKA PROCESSED] Event ${eventType} -> Notification ${notification._id} created for recipient ${notificationData.recipientId}`
+            `[KAFKA PROCESSED] Event ${eventType} (${topic}) -> Notification ${notification._id} created for recipient ${notificationData.recipientId}`
           );
         } catch (msgErr) {
           logger.error(`[KAFKA ERROR] Error processing message: ${msgErr.message}`, msgErr);

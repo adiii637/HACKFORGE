@@ -7,7 +7,15 @@
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const VALID_PROFICIENCIES = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'];
-const VALID_AVAILABILITIES = ['AVAILABLE', 'BUSY', 'NOT_LOOKING'];
+const VALID_AVAILABILITIES = [
+  'AVAILABLE',
+  'BUSY',
+  'NOT_LOOKING',
+  'FULL_TIME',
+  'PART_TIME',
+  'WEEKENDS',
+  'ADVISORY',
+];
 
 /**
  * Collect field-level validation errors.
@@ -103,6 +111,12 @@ export function validateProfileUpdate(body) {
     }
   }
 
+  if (body.skills !== undefined) {
+    if (!Array.isArray(body.skills)) {
+      errors.skills = 'Skills must be an array.';
+    }
+  }
+
   return Object.keys(errors).length ? errors : null;
 }
 
@@ -114,15 +128,26 @@ export function validateSkills(skills) {
   const errors = {};
   for (let i = 0; i < skills.length; i++) {
     const skill = skills[i];
-    if (!skill.name || typeof skill.name !== 'string' || skill.name.trim().length === 0) {
-      errors[`skills[${i}].name`] = 'Each skill must have a non-empty name.';
-    }
-    if (!VALID_PROFICIENCIES.includes((skill.proficiency || '').toUpperCase())) {
-      errors[`skills[${i}].proficiency`] = `Proficiency must be one of: ${VALID_PROFICIENCIES.join(', ')}.`;
-    }
-    const years = skill.yearsExperience ?? skill.yearsOfExperience;
-    if (years !== undefined && (typeof years !== 'number' || years < 0)) {
-      errors[`skills[${i}].yearsExperience`] = 'Years of experience must be a non-negative number.';
+    if (typeof skill === 'string') {
+      if (skill.trim().length === 0) {
+        errors[`skills[${i}]`] = 'Skill string cannot be empty.';
+      }
+    } else if (typeof skill === 'object' && skill !== null) {
+      if (!skill.name || typeof skill.name !== 'string' || skill.name.trim().length === 0) {
+        errors[`skills[${i}].name`] = 'Each skill must have a non-empty name.';
+      }
+      if (
+        skill.proficiency &&
+        !VALID_PROFICIENCIES.includes((skill.proficiency || '').toUpperCase())
+      ) {
+        errors[`skills[${i}].proficiency`] = `Proficiency must be one of: ${VALID_PROFICIENCIES.join(', ')}.`;
+      }
+      const years = skill.yearsExperience ?? skill.yearsOfExperience;
+      if (years !== undefined && (typeof years !== 'number' || years < 0)) {
+        errors[`skills[${i}].yearsExperience`] = 'Years of experience must be a non-negative number.';
+      }
+    } else {
+      errors[`skills[${i}]`] = 'Each skill must be a string or skill object.';
     }
   }
 

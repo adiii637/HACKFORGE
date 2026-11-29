@@ -42,6 +42,7 @@ export function signAccessToken(user) {
   const payload = {
     sub: user._id.toString(),
     role: user.role,
+    name: user.name,
   };
 
   return jwt.sign(payload, config.jwtAccessSecret, {

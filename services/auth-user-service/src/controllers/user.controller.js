@@ -70,6 +70,25 @@ export async function updateProfile(req, res, next) {
       updateData.linkedin = updateData.linkedinProfileUrl;
     }
 
+    // Normalize skills if array provided (support strings or objects)
+    if (Array.isArray(updateData.skills)) {
+      updateData.skills = updateData.skills
+        .map((s) => {
+          if (typeof s === 'string') {
+            return { name: s.trim(), proficiency: 'INTERMEDIATE', yearsExperience: 1 };
+          }
+          if (typeof s === 'object' && s !== null && s.name) {
+            return {
+              name: s.name.trim(),
+              proficiency: (s.proficiency || 'INTERMEDIATE').toUpperCase(),
+              yearsExperience: s.yearsExperience ?? s.yearsOfExperience ?? 1,
+            };
+          }
+          return null;
+        })
+        .filter((s) => s && s.name.length > 0);
+    }
+
     // 4. Find and update — user ID from verified JWT only
     const user = await User.findByIdAndUpdate(
       req.user.sub,
@@ -182,8 +201,10 @@ export async function updateSkills(req, res, next) {
 
 function toPublicProfile(user) {
   return {
-    id: user._id.toString(),
+    id: (user._id || user.id).toString(),
     name: user.name,
+    role: user.role || 'USER',
+    isMentor: user.role === 'MENTOR',
     avatar: user.avatar || '',
     bio: user.bio || '',
     experience: user.experience || '',
@@ -191,6 +212,8 @@ function toPublicProfile(user) {
     interests: user.interests || [],
     preferredDomains: user.preferredDomains?.length ? user.preferredDomains : user.interests || [],
     availability: user.availability || 'AVAILABLE',
+    github: user.github || user.githubProfileUrl || '',
+    githubProfileUrl: user.githubProfileUrl || user.github || '',
   };
 }
 
@@ -211,13 +234,32 @@ export async function listDevelopers(req, res, next) {
     if (req.query.availability) {
       filter.availability = req.query.availability.toUpperCase();
     }
+    if (req.query.role && req.query.role.toUpperCase() !== 'ALL') {
+      filter.role = req.query.role.toUpperCase();
+    } else if (!req.query.role) {
+      // Role separation: default developer discovery strictly excludes MENTOR and ADMIN accounts
+      filter.role = 'USER';
+    }
+    if (req.query.experience) {
+      filter.experience = new RegExp(req.query.experience.trim(), 'i');
+    }
     if (req.query.skill) {
       filter['skills.name'] = { $regex: new RegExp(`^${req.query.skill.trim()}$`, 'i') };
+    }
+    if (req.query.search) {
+      const s = req.query.search.trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+      const searchRegex = new RegExp(s, 'i');
+      filter.$or = [
+        { name: searchRegex },
+        { bio: searchRegex },
+        { 'skills.name': searchRegex },
+        { preferredDomains: searchRegex },
+      ];
     }
 
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select('name avatar bio experience skills interests preferredDomains availability')
+        .select('name role avatar bio experience skills interests preferredDomains availability github githubProfileUrl')
         .sort({ updatedAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -252,7 +294,7 @@ export async function getDeveloperById(req, res, next) {
     }
 
     const user = await User.findOne({ _id: id, isActive: true })
-      .select('name avatar bio experience skills interests preferredDomains availability')
+      .select('name role avatar bio experience skills interests preferredDomains availability github githubProfileUrl')
       .lean();
 
     if (!user) {

@@ -17,4 +17,5 @@ export const config = {
   jwtIssuer: process.env.JWT_ISSUER || 'hackforge-auth-service',
   jwtAudience: process.env.JWT_AUDIENCE || 'hackforge-platform',
   teamServiceUrl: process.env.TEAM_WORKSPACE_SERVICE_URL || process.env.TEAM_SERVICE_URL || 'http://localhost:5003',
+  matchingServiceUrl: process.env.MATCHING_SERVICE_URL || 'http://localhost:5004',
 };

@@ -19,7 +19,7 @@ export function authenticate(req, res, next) {
       issuer: config.jwtIssuer,
       audience: config.jwtAudience,
     });
-    req.user = { id: decoded.sub, role: decoded.role };
+    req.user = { id: decoded.sub, role: decoded.role, name: decoded.name || null };
     next();
   } catch (err) {
     return res.status(401).json({

@@ -13,9 +13,11 @@ import toast from 'react-hot-toast';
 
 const MyTeams = () => {
   const [teams, setTeams] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [respondingInvId, setRespondingInvId] = useState(null);
 
   // Form state
   const [name, setName] = useState('');
@@ -30,12 +32,16 @@ const MyTeams = () => {
   const fetchTeams = async () => {
     setLoading(true);
     try {
-      const [teamsRes, hRes] = await Promise.all([
+      const [teamsRes, hRes, invRes] = await Promise.all([
         api.get('/api/teams/my'),
         api.get('/api/hackathons').catch(() => ({ data: { hackathons: [] } })),
+        api.get('/api/teams/invitations/me').catch(() => ({ data: { invitations: [] } })),
       ]);
       const list = teamsRes.data?.teams || [];
       setTeams(Array.isArray(list) ? list : []);
+
+      const invList = invRes.data?.invitations || [];
+      setInvitations(Array.isArray(invList) ? invList : []);
 
       const hList = hRes.data?.hackathons || hRes.data || [];
       if (Array.isArray(hList) && hList.length > 0) {
@@ -47,6 +53,25 @@ const MyTeams = () => {
       setTeams([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRespondInvitation = async (invitationId, status) => {
+    if (respondingInvId) return;
+    setRespondingInvId(invitationId);
+    try {
+      const action = status === 'ACCEPTED' ? 'ACCEPT' : 'REJECT';
+      const res = await api.patch(`/api/teams/invitations/${invitationId}`, { action, status });
+      if (res.data?.success) {
+        toast.success(status === 'ACCEPTED' ? 'Joined team successfully!' : 'Invitation declined');
+        await fetchTeams();
+      } else {
+        toast.error(res.data?.message || 'Action failed');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Error processing invitation');
+    } finally {
+      setRespondingInvId(null);
     }
   };
 
@@ -115,6 +140,69 @@ const MyTeams = () => {
           Create New Team
         </Button>
       </div>
+
+      {/* Received Invitations Section */}
+      {invitations.length > 0 && (
+        <div className="p-6 rounded-3xl bg-violet-950/20 border border-violet-500/30 space-y-4">
+          <div className="flex items-center gap-2">
+            <Users className="w-5 h-5 text-violet-400" />
+            <h2 className="text-base font-bold text-slate-100">
+              Squad Invitations Received ({invitations.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {invitations.map((inv) => {
+              const invId = inv._id || inv.id;
+              const team = inv.teamId || {};
+
+              return (
+                <div
+                  key={invId}
+                  className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <h3 className="text-sm font-bold text-slate-100">{team.name || 'Hackathon Squad'}</h3>
+                      <Badge color="purple" size="sm">
+                        {team.vacancies ?? 1} Slot(s) Open
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-400 line-clamp-2 mb-2">
+                      {team.description || 'Join our hackathon project team!'}
+                    </p>
+                    {inv.message && (
+                      <p className="text-[11px] text-violet-300 italic bg-violet-500/10 p-2 rounded-lg border border-violet-500/20">
+                        "{inv.message}"
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+                    <Button
+                      onClick={() => handleRespondInvitation(invId, 'ACCEPTED')}
+                      disabled={Boolean(respondingInvId)}
+                      loading={respondingInvId === invId}
+                      variant="success"
+                      size="sm"
+                      className="flex-1"
+                    >
+                      Accept Invitation
+                    </Button>
+                    <Button
+                      onClick={() => handleRespondInvitation(invId, 'REJECTED')}
+                      disabled={Boolean(respondingInvId)}
+                      variant="danger"
+                      size="sm"
+                    >
+                      Decline
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <LoadingSpinner text="Loading your teams..." size="lg" />

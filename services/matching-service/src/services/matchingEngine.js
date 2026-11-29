@@ -23,7 +23,7 @@ function estimateExperience(developer) {
   let maxYears = 0;
   let totalYears = 0;
   for (const s of skills) {
-    const yrs = Number(s.yearsExperience ?? s.yearsOfExperience ?? 0);
+    const yrs = typeof s === 'object' && s !== null ? Number(s.yearsExperience ?? s.yearsOfExperience ?? 1) : 1;
     if (!Number.isNaN(yrs) && yrs > 0) {
       totalYears += yrs;
       if (yrs > maxYears) maxYears = yrs;
@@ -74,8 +74,12 @@ export function calculateCompatibility(developer, team, hackathon = null) {
 
   const devSkillMap = new Map();
   for (const s of devSkills) {
-    if (s?.name) {
-      devSkillMap.set(normalizeToken(s.name), s);
+    const skillName = typeof s === 'string' ? s : s?.name;
+    if (skillName) {
+      devSkillMap.set(
+        normalizeToken(skillName),
+        typeof s === 'string' ? { name: s, proficiency: 'INTERMEDIATE', yearsExperience: 1 } : s
+      );
     }
   }
 
@@ -172,10 +176,22 @@ export function calculateCompatibility(developer, team, hackathon = null) {
   // ── 4. Availability Compatibility (12.5%) ──────────────────────────────────
   const availability = (developer.availability || 'AVAILABLE').toUpperCase();
   let availRatio = 1.0;
-  let availDetails = 'Developer is actively available to join a team.';
+  let availDetails = 'Developer is actively available for hackathon sprints.';
 
-  if (availability === 'BUSY') {
-    availRatio = 0.4;
+  if (availability === 'FULL_TIME' || availability === 'AVAILABLE') {
+    availRatio = 1.0;
+    availDetails = 'Full sprint availability committed.';
+  } else if (availability === 'PART_TIME') {
+    availRatio = 0.85;
+    availDetails = 'Part-time sprint availability committed.';
+  } else if (availability === 'WEEKENDS') {
+    availRatio = 0.75;
+    availDetails = 'Weekend sprint availability committed.';
+  } else if (availability === 'ADVISORY') {
+    availRatio = 0.6;
+    availDetails = 'Advisory / mentoring sprint availability.';
+  } else if (availability === 'BUSY') {
+    availRatio = 0.35;
     availDetails = 'Developer currently has limited availability (BUSY).';
   } else if (availability === 'NOT_LOOKING') {
     availRatio = 0.0;

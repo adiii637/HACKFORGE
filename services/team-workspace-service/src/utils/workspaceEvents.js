@@ -20,6 +20,7 @@ export async function publishWorkspaceEvent(eventType, data) {
     actorId: data.actorId?.toString() || null,
     taskId: data.taskId?.toString() || null,
     milestoneId: data.milestoneId?.toString() || null,
+    recipientId: data.recipientId?.toString() || null,
     metadata: data.metadata || {},
   };
 

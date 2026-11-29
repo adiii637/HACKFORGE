@@ -41,10 +41,12 @@ const SubmissionCentre = () => {
   const [deployedUrl, setDeployedUrl] = useState('');
   const [techStack, setTechStack] = useState('');
 
+  const leaderId = team?.leaderId || team?.leader?._id || team?.leader;
   const isLeader =
-    team?.leader === user?._id ||
-    team?.leader === user?.id ||
-    team?.leader?._id === user?._id;
+    leaderId === user?._id ||
+    leaderId === user?.id ||
+    (leaderId && user?._id && String(leaderId) === String(user._id)) ||
+    (leaderId && user?.id && String(leaderId) === String(user.id));
 
   const fetchSubmission = async () => {
     setLoading(true);

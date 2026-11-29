@@ -256,7 +256,14 @@ async function run() {
   // ── 8. CHAT SOCKET.IO ────────────────────────────────────────
   console.log('\n── Step 8: Socket.IO real-time collaboration ──');
   try {
-    const { io: ioClient } = await import('socket.io-client');
+    let ioClient;
+    try {
+      const mod = await import('socket.io-client');
+      ioClient = mod.io || mod.default?.io || mod.default;
+    } catch {
+      const mod = await import('../frontend/node_modules/socket.io-client/build/esm/index.js');
+      ioClient = mod.io || mod.default?.io || mod.default;
+    }
     
     const socket1 = ioClient(DIRECT_CHAT, { auth: { token: token1 }, transports: ['websocket'] });
     const socket2 = ioClient(DIRECT_CHAT, { auth: { token: token2 }, transports: ['websocket'] });

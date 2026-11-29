@@ -270,12 +270,14 @@ jobs:
       - name: Install All Dependencies
         run: |
           npm ci || npm install --no-audit
+          npm ci --prefix frontend || npm install --prefix frontend --no-audit
           npm ci --prefix api-gateway || npm install --prefix api-gateway --no-audit
           for svc in services/*; do
             if [ -f "$svc/package-lock.json" ]; then
               npm ci --prefix "$svc" || npm install --prefix "$svc" --no-audit
             fi
           done
+          npm install --no-save socket.io-client
 
       - name: Start Docker Compose Infrastructure (MongoDB, Redis, Kafka KRaft)
         run: |

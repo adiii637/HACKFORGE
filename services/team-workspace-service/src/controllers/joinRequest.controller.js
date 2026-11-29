@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import JoinRequest from '../models/JoinRequest.js';
 import Team from '../models/Team.js';
 import { publishEvent } from '../config/kafka.js';
@@ -108,11 +109,35 @@ export async function getTeamJoinRequests(req, res, next) {
       .sort({ createdAt: -1 })
       .lean();
 
+    const userIds = requests.map((r) => r.userId).filter(Boolean);
+    const objectIds = userIds
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    let enrichedRequests = requests;
+    if (objectIds.length > 0) {
+      try {
+        const authDb = mongoose.connection.useDb('hackforge_auth_user');
+        const users = await authDb
+          .collection('users')
+          .find({ _id: { $in: objectIds } })
+          .project({ name: 1, email: 1, avatar: 1, role: 1 })
+          .toArray();
+        const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+        enrichedRequests = requests.map((r) => ({
+          ...r,
+          user: userMap.get(String(r.userId)) || { name: 'Candidate' },
+        }));
+      } catch (err) {
+        console.warn('[team-workspace-service] Join request user population fallback:', err.message);
+      }
+    }
+
     return res.status(200).json({
       success: true,
       teamId,
-      count: requests.length,
-      joinRequests: requests,
+      count: enrichedRequests.length,
+      joinRequests: enrichedRequests,
     });
   } catch (err) {
     next(err);

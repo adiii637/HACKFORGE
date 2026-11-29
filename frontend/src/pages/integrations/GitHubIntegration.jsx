@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 const GitHubIntegration = () => {
   const { user } = useAuth();
   const [repositories, setRepositories] = useState([]);
-  const [activity, setActivity] = useState([]);
+  const [activity, setActivity] = useState(null);
   const [skills, setSkills] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
@@ -21,23 +21,25 @@ const GitHubIntegration = () => {
     try {
       const [repoRes, actRes] = await Promise.all([
         api.get('/api/integrations/github/repositories').catch(() => ({ data: { connected: false } })),
-        api.get('/api/integrations/github/activity').catch(() => ({ data: { activity: [] } })),
+        api.get('/api/integrations/github/activity').catch(() => ({ data: { activity: null } })),
       ]);
 
       if (repoRes.data?.connected || Array.isArray(repoRes.data?.repositories)) {
         setConnected(true);
-        setRepositories(repoRes.data?.repositories || []);
-        setActivity(actRes.data?.activity || []);
+        setRepositories(Array.isArray(repoRes.data?.repositories) ? repoRes.data.repositories : []);
+        setActivity(actRes.data?.activity || null);
       } else {
         setConnected(false);
       }
 
       // Check skill evidence
-      if (user?._id || user?.id) {
-        const uId = user?._id || user?.id;
+      const uId = user?._id || user?.id;
+      if (uId) {
         const skillRes = await api.get(`/api/integrations/github/skills/${uId}`).catch(() => null);
-        if (skillRes?.data?.skills) {
+        if (skillRes?.data?.skills && Array.isArray(skillRes.data.skills)) {
           setSkills(skillRes.data.skills);
+        } else if (skillRes?.data?.verifiedSkills && Array.isArray(skillRes.data.verifiedSkills)) {
+          setSkills(skillRes.data.verifiedSkills);
         }
       }
     } catch (err) {
@@ -96,6 +98,8 @@ const GitHubIntegration = () => {
       await api.delete('/api/integrations/github/disconnect');
       setConnected(false);
       setRepositories([]);
+      setActivity(null);
+      setSkills(null);
       toast.success('GitHub disconnected successfully.');
     } catch (err) {
       toast.error('Failed to disconnect GitHub.');
@@ -229,18 +233,60 @@ const GitHubIntegration = () => {
             <Card>
               <h3 className="text-sm font-bold text-slate-200 mb-3 flex items-center gap-2">
                 <GitCommit className="w-4 h-4 text-sky-400" />
-                Recent Activity
+                Recent Activity & Contributions
               </h3>
-              <div className="space-y-3">
-                {activity.slice(0, 5).map((act, i) => (
-                  <div key={i} className="text-xs border-b border-slate-800 pb-2">
-                    <span className="text-slate-200 font-medium block truncate">
-                      {act.repo || act.type}
-                    </span>
-                    <span className="text-[10px] text-slate-500">{act.date || 'Recent push'}</span>
+              {Array.isArray(activity) && activity.length > 0 ? (
+                <div className="space-y-3">
+                  {activity.slice(0, 5).map((act, i) => (
+                    <div key={i} className="text-xs border-b border-slate-800 pb-2">
+                      <span className="text-slate-200 font-medium block truncate">
+                        {act.repo || act.type || 'Repository commit'}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {act.date ? new Date(act.date).toLocaleDateString() : 'Recent push'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : activity && typeof activity === 'object' && (activity.recentCommits != null || activity.pullRequestsCount != null) ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2 text-center pb-3 border-b border-slate-800">
+                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-800">
+                      <div className="text-base font-bold text-violet-400">{activity.recentCommits ?? 0}</div>
+                      <div className="text-[10px] text-slate-400">Commits</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-800">
+                      <div className="text-base font-bold text-sky-400">{activity.pullRequestsCount ?? 0}</div>
+                      <div className="text-[10px] text-slate-400">PRs</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-800">
+                      <div className="text-base font-bold text-emerald-400">{activity.codeReviewsCount ?? 0}</div>
+                      <div className="text-[10px] text-slate-400">Reviews</div>
+                    </div>
                   </div>
-                ))}
-              </div>
+                  {Array.isArray(activity.topLanguages) && activity.topLanguages.length > 0 && (
+                    <div className="pt-1">
+                      <span className="text-[11px] text-slate-400 block mb-1.5">Top Languages:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {activity.topLanguages.map((lang, idx) => (
+                          <Badge key={idx} color="indigo" size="sm">
+                            {lang}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {activity.lastActive && (
+                    <div className="text-[11px] text-slate-500 pt-1">
+                      Last active: {new Date(activity.lastActive).toLocaleDateString()}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 italic py-2">
+                  No recent commit activity recorded yet.
+                </div>
+              )}
             </Card>
           </div>
         </div>
@@ -260,4 +306,49 @@ const GitHubIntegration = () => {
   );
 };
 
-export default GitHubIntegration;
+class GitHubIntegrationErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error('GitHubIntegration error boundary caught error:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Card className="text-center py-16 max-w-xl mx-auto border-rose-500/30">
+          <AlertCircle className="w-16 h-16 text-rose-500 mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-slate-100 mb-2">Failed to Render GitHub Integration</h2>
+          <p className="text-sm text-slate-400 mb-6 max-w-md mx-auto">
+            An unexpected error occurred while displaying GitHub information.
+          </p>
+          <Button
+            onClick={() => {
+              this.setState({ hasError: false, error: null });
+              window.location.reload();
+            }}
+            variant="primary"
+          >
+            Reload Page
+          </Button>
+        </Card>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const GitHubIntegrationWithBoundary = (props) => (
+  <GitHubIntegrationErrorBoundary>
+    <GitHubIntegration {...props} />
+  </GitHubIntegrationErrorBoundary>
+);
+
+export default GitHubIntegrationWithBoundary;

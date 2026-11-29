@@ -63,12 +63,61 @@ const Members = () => {
       ]);
 
       if (teamRes.data?.team) {
-        setMembers(teamRes.data.team.members || []);
-        if (setTeam) setTeam(teamRes.data.team);
+        let teamMembers = teamRes.data.team.members || [];
+        // If members do not have resolved user details, fetch them via /api/users/:id
+        const needsEnrichment = teamMembers.some((m) => !m.user?.name || m.user?.name === 'Hacker');
+        if (needsEnrichment) {
+          teamMembers = await Promise.all(
+            teamMembers.map(async (m) => {
+              if (m.user?.name && m.user?.name !== 'Hacker') return m;
+              const uId = m.userId || m.id || m._id;
+              if (!uId) return m;
+              try {
+                const uRes = await api.get(`/api/users/${uId}`);
+                const dev = uRes.data?.developer || uRes.data?.user;
+                return {
+                  ...m,
+                  user: {
+                    ...(m.user || {}),
+                    ...(dev || {}),
+                  },
+                };
+              } catch {
+                return m;
+              }
+            })
+          );
+        }
+        setMembers(teamMembers);
+        if (setTeam) setTeam({ ...teamRes.data.team, members: teamMembers });
       }
 
-      const reqList = reqRes.data?.requests || reqRes.data || [];
-      setJoinRequests(Array.isArray(reqList) ? reqList : []);
+      const rawReqList = reqRes.data?.joinRequests || reqRes.data?.requests || reqRes.data || [];
+      let reqList = Array.isArray(rawReqList) ? rawReqList : [];
+      const reqNeedsEnrichment = reqList.some((r) => !r.user?.name);
+      if (reqNeedsEnrichment) {
+        reqList = await Promise.all(
+          reqList.map(async (r) => {
+            if (r.user?.name) return r;
+            const uId = r.userId;
+            if (!uId) return r;
+            try {
+              const uRes = await api.get(`/api/users/${uId}`);
+              const dev = uRes.data?.developer || uRes.data?.user;
+              return {
+                ...r,
+                user: {
+                  ...(r.user || {}),
+                  ...(dev || {}),
+                },
+              };
+            } catch {
+              return r;
+            }
+          })
+        );
+      }
+      setJoinRequests(reqList);
     } catch (err) {
       console.error('Failed to load team members:', err);
     } finally {
@@ -203,13 +252,20 @@ const Members = () => {
             memUser._id === leaderId ||
             memUser.id === leaderId;
 
+          const memberName =
+            memUser.name ||
+            (m.userId === user?._id || m.userId === user?.id ? user?.name : 'Developer');
+          const memberEmail =
+            memUser.email ||
+            (isMemLeader ? 'Squad Leader' : 'Team Contributor');
+
           return (
             <Card key={idx} className="flex items-center justify-between p-4">
               <div className="flex items-center gap-3">
-                <Avatar name={memUser.name || 'Hacker'} size="md" />
+                <Avatar name={memberName} size="md" />
                 <div>
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-slate-100">{memUser.name || 'Hacker'}</h4>
+                    <h4 className="text-sm font-bold text-slate-100">{memberName}</h4>
                     {isMemLeader && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                         <Crown className="w-3 h-3" />
@@ -217,7 +273,7 @@ const Members = () => {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400">{memUser.email || 'Verified Hacker'}</p>
+                  <p className="text-xs text-slate-400">{memberEmail}</p>
                 </div>
               </div>
 

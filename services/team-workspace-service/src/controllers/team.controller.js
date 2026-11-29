@@ -1,7 +1,64 @@
 import http from 'http';
+import mongoose from 'mongoose';
 import Team from '../models/Team.js';
 import { config } from '../config/env.js';
 import { publishEvent } from '../config/kafka.js';
+
+/**
+ * Enriches team members and leader with user profile details (name, email, avatar, role, skills)
+ * queried from the hackforge_auth_user database.
+ */
+async function populateTeamMembers(team) {
+  if (!team || !Array.isArray(team.members) || team.members.length === 0) {
+    return team;
+  }
+  try {
+    const userIds = team.members.map((m) => m.userId).filter(Boolean);
+    if (team.leaderId) userIds.push(team.leaderId);
+
+    const objectIds = userIds
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    if (objectIds.length > 0) {
+      const authDb = mongoose.connection.useDb('hackforge_auth_user');
+      const users = await authDb
+        .collection('users')
+        .find({ _id: { $in: objectIds } })
+        .project({ name: 1, email: 1, avatar: 1, role: 1, skills: 1, availability: 1 })
+        .toArray();
+
+      const userMap = new Map();
+      for (const u of users) {
+        userMap.set(u._id.toString(), {
+          id: u._id.toString(),
+          _id: u._id.toString(),
+          name: u.name,
+          email: u.email,
+          avatar: u.avatar || '',
+          role: u.role || 'USER',
+          skills: u.skills || [],
+          availability: u.availability || 'AVAILABLE',
+        });
+      }
+
+      team.members = team.members.map((m) => {
+        const u = userMap.get(String(m.userId));
+        return {
+          ...m,
+          user: u || { id: m.userId, _id: m.userId, name: 'Developer', email: '', role: m.role },
+        };
+      });
+
+      if (team.leaderId && userMap.has(String(team.leaderId))) {
+        team.leader = userMap.get(String(team.leaderId));
+      }
+    }
+  } catch (err) {
+    console.warn('[team-workspace-service] Member profile population fallback:', err.message);
+  }
+  return team;
+}
 
 // Helper to verify hackathon existence via Hackathon microservice HTTP API
 async function verifyHackathonExists(hackathonId) {
@@ -147,9 +204,11 @@ export async function getTeamById(req, res, next) {
       return res.status(404).json({ success: false, message: 'Team not found' });
     }
 
+    const enrichedTeam = await populateTeamMembers(team);
+
     return res.status(200).json({
       success: true,
-      team,
+      team: enrichedTeam,
     });
   } catch (err) {
     next(err);
@@ -163,10 +222,12 @@ export async function getMyTeams(req, res, next) {
       .sort({ createdAt: -1 })
       .lean();
 
+    const enrichedTeams = await Promise.all(teams.map((t) => populateTeamMembers(t)));
+
     return res.status(200).json({
       success: true,
-      count: teams.length,
-      teams,
+      count: enrichedTeams.length,
+      teams: enrichedTeams,
     });
   } catch (err) {
     next(err);
@@ -180,11 +241,13 @@ export async function getTeamsByHackathon(req, res, next) {
       .sort({ status: 1, vacancies: -1, createdAt: -1 })
       .lean();
 
+    const enrichedTeams = await Promise.all(teams.map((t) => populateTeamMembers(t)));
+
     return res.status(200).json({
       success: true,
       hackathonId,
-      count: teams.length,
-      teams,
+      count: enrichedTeams.length,
+      teams: enrichedTeams,
     });
   } catch (err) {
     next(err);

@@ -44,8 +44,10 @@ async function loginUser(email, password) {
   return null;
 }
 
-async function registerOrLogin(name, email, password) {
-  const regRes = await api('/api/auth/register', 'POST', { name, email, password });
+async function registerOrLogin(name, email, password, role = null) {
+  const body = { name, email, password };
+  if (role) body.role = role;
+  const regRes = await api('/api/auth/register', 'POST', body);
   const regToken = regRes.data.accessToken || regRes.data.token;
   if (regRes.status === 201 && regToken) {
     return { token: regToken, user: regRes.data.user };
@@ -171,6 +173,7 @@ async function main() {
       name: 'Marcus Mentor',
       email: 'mentor.marcus@hackforge.test',
       password: 'TestMentor123!',
+      role: 'MENTOR',
       roleDescription: 'Senior Technical Mentor',
       profile: {
         bio: 'Principal Architect with 10+ years mentoring student hackathons in distributed AI architectures.',
@@ -191,7 +194,7 @@ async function main() {
   const provisionedUsers = [];
 
   for (const u of testUsersData) {
-    const auth = await registerOrLogin(u.name, u.email, u.password);
+    const auth = await registerOrLogin(u.name, u.email, u.password, u.role || null);
     // Update profile
     await api('/api/users/profile', 'PATCH', u.profile, auth.token);
     // Update skills

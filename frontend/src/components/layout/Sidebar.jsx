@@ -30,6 +30,7 @@ const standardNavItems = [
   { section: 'Ecosystem' },
   { name: 'GitHub Integration', path: '/dashboard/integrations/github', icon: GitBranch },
   { name: 'Mentor Network', path: '/dashboard/integrations/mentors', icon: GraduationCap },
+  { name: 'Mentor Chat', path: '/dashboard/mentor/chat', icon: MessageSquare },
 
   { section: 'Account' },
   { name: 'Notifications', path: '/dashboard/notifications', icon: Bell },

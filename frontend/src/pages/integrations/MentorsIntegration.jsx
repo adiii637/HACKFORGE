@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { GraduationCap, Sparkles, Send, CheckCircle2, Clock, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { GraduationCap, Sparkles, Send, CheckCircle2, Clock, Mail, MessageSquare } from 'lucide-react';
 import api from '../../api/client';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -169,6 +170,18 @@ const MentorsIntegration = () => {
                 ? mUser.skills.map((s) => (typeof s === 'string' ? s : s?.name || '')).filter(Boolean)
                 : ['System Design', 'Architecture'];
 
+              // Check if mentorship is already accepted or pending with this mentor
+              const acceptedRequest = requests.find(
+                (r) =>
+                  (String(r.mentorId) === String(mentorId) || String(r.mentor?._id) === String(mentorId)) &&
+                  r.status === 'ACCEPTED'
+              );
+              const pendingRequest = requests.find(
+                (r) =>
+                  (String(r.mentorId) === String(mentorId) || String(r.mentor?._id) === String(mentorId)) &&
+                  r.status === 'PENDING'
+              );
+
               return (
                 <Card key={mentorId || i} hover className="flex flex-col justify-between">
                   <div>
@@ -180,9 +193,15 @@ const MentorsIntegration = () => {
                           <p className="text-xs text-slate-400">{mUser.title || mUser.experience || 'Technical Mentor'}</p>
                         </div>
                       </div>
-                      <Badge color="purple" size="sm">
-                        {matchScore}% Match
-                      </Badge>
+                      {acceptedRequest ? (
+                        <Badge color="green" size="sm">
+                          Active Mentor
+                        </Badge>
+                      ) : (
+                        <Badge color="purple" size="sm">
+                          {matchScore}% Match
+                        </Badge>
+                      )}
                     </div>
 
                     <p className="text-xs text-slate-400 line-clamp-3 mb-4 leading-relaxed">
@@ -203,21 +222,49 @@ const MentorsIntegration = () => {
                     </div>
                   </div>
 
-                  <Button
-                    onClick={() => {
-                      if (!selectedTeamId && teams.length === 0) {
-                        toast.error('Please create a project team first to request mentorship.');
-                        return;
-                      }
-                      handleOpenRequestModal(mUser);
-                    }}
-                    variant="primary"
-                    size="sm"
-                    className="w-full"
-                    icon={Send}
-                  >
-                    Request Mentorship Session
-                  </Button>
+                  <div>
+                    {acceptedRequest ? (
+                      <Link
+                        to={`/dashboard/mentor/chat?requestId=${acceptedRequest._id}&teamId=${acceptedRequest.teamId}`}
+                        className="block w-full"
+                      >
+                        <Button
+                          variant="success"
+                          size="sm"
+                          className="w-full"
+                          icon={MessageSquare}
+                        >
+                          Open Chat with Mentor
+                        </Button>
+                      </Link>
+                    ) : pendingRequest ? (
+                      <Button
+                        disabled
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-amber-400 border-amber-500/30"
+                      >
+                        <Clock className="w-3.5 h-3.5 mr-1.5 text-amber-400" />
+                        Request Pending
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={() => {
+                          if (!selectedTeamId && teams.length === 0) {
+                            toast.error('Please create a project team first to request mentorship.');
+                            return;
+                          }
+                          handleOpenRequestModal(mUser);
+                        }}
+                        variant="primary"
+                        size="sm"
+                        className="w-full"
+                        icon={Send}
+                      >
+                        Request Mentorship Session
+                      </Button>
+                    )}
+                  </div>
                 </Card>
               );
             })}
@@ -234,31 +281,54 @@ const MentorsIntegration = () => {
           </h3>
 
           <div className="space-y-3">
-            {requests.map((r, i) => (
-              <div
-                key={i}
-                className="p-4 rounded-2xl glass-card flex items-center justify-between gap-4 text-xs"
-              >
-                <div>
-                  <span className="font-semibold text-slate-200">
-                    Request for: {r.mentorName || r.mentorId || 'Industry Mentor'}
-                  </span>
-                  <p className="text-slate-400 mt-1">"{r.message}"</p>
-                </div>
-                <Badge
-                  color={
-                    r.status === 'ACCEPTED'
-                      ? 'green'
-                      : r.status === 'REJECTED'
-                      ? 'red'
-                      : 'yellow'
-                  }
-                  size="sm"
+            {requests.map((r, i) => {
+              const isReqAccepted = r.status === 'ACCEPTED';
+              return (
+                <div
+                  key={r._id || i}
+                  className="p-4 rounded-2xl glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
                 >
-                  {r.status || 'PENDING'}
-                </Badge>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-bold text-slate-200">
+                        {r.mentorName || 'Industry Mentor'}
+                      </span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-violet-300 font-medium">Team: {r.teamName || r.teamId}</span>
+                      <Badge
+                        color={
+                          r.status === 'ACCEPTED'
+                            ? 'green'
+                            : r.status === 'REJECTED'
+                            ? 'red'
+                            : 'yellow'
+                        }
+                        size="sm"
+                      >
+                        {r.status || 'PENDING'}
+                      </Badge>
+                    </div>
+                    <p className="text-slate-400">"{r.message}"</p>
+                  </div>
+
+                  {isReqAccepted ? (
+                    <Link
+                      to={`/dashboard/mentor/chat?requestId=${r._id}&teamId=${r.teamId}`}
+                      className="shrink-0"
+                    >
+                      <Button variant="success" size="sm" icon={MessageSquare}>
+                        Open Chat
+                      </Button>
+                    </Link>
+                  ) : r.status === 'PENDING' ? (
+                    <span className="text-[11px] text-amber-400/80 italic flex items-center gap-1 shrink-0">
+                      <Clock className="w-3.5 h-3.5" />
+                      Awaiting response
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

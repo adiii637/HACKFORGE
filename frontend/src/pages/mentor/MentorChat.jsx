@@ -22,6 +22,7 @@ const MentorChat = () => {
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mentorships, setMentorships] = useState([]);
+  const [requestDetails, setRequestDetails] = useState(null);
   const messagesEndRef = useRef(null);
 
   // If no requestId, show list of active mentorships with chat links
@@ -30,8 +31,7 @@ const MentorChat = () => {
       const fetchMentorships = async () => {
         setLoading(true);
         try {
-          const userId = user?.id || user?._id;
-          const res = await api.get(`/api/matching/mentor-requests?mentorId=${userId}&status=ACCEPTED`);
+          const res = await api.get('/api/matching/mentor-requests?status=ACCEPTED');
           setMentorships(res.data?.requests || []);
         } catch (err) {
           console.error('Error:', err);
@@ -40,6 +40,13 @@ const MentorChat = () => {
         }
       };
       fetchMentorships();
+    } else {
+      // Fetch request details for header
+      api.get(`/api/matching/mentor-requests/${requestId}`)
+        .then((res) => {
+          if (res.data?.request) setRequestDetails(res.data.request);
+        })
+        .catch(() => {});
     }
   }, [user, requestId]);
 
@@ -123,20 +130,30 @@ const MentorChat = () => {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {mentorships.map((m) => (
-              <Card key={m._id} hover className="p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-100">{m.teamName || 'Team'}</h3>
-                  <Badge color="green" size="sm">ACTIVE</Badge>
-                </div>
-                <p className="text-xs text-slate-400">{m.domain || 'General'}</p>
-                <a href={`/dashboard/mentor/chat?requestId=${m._id}&teamId=${m.teamId}`}>
-                  <Button variant="primary" size="sm" className="w-full" icon={MessageSquare}>
-                    Open Chat
-                  </Button>
-                </a>
-              </Card>
-            ))}
+            {mentorships.map((m) => {
+              const isMentorUser = user?.role === 'MENTOR';
+              const cardTitle = isMentorUser
+                ? (m.teamName || 'Team')
+                : (m.mentorName ? `${m.mentorName}` : (m.teamName || 'Mentorship'));
+              const cardSubtitle = isMentorUser
+                ? `Squad: ${m.teamName || 'Team'}`
+                : `Team: ${m.teamName || 'Squad'}`;
+
+              return (
+                <Card key={m._id} hover className="p-5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-100">{cardTitle}</h3>
+                    <Badge color="green" size="sm">ACTIVE</Badge>
+                  </div>
+                  <p className="text-xs text-slate-400">{cardSubtitle} {m.domain ? `· ${m.domain}` : ''}</p>
+                  <a href={`/dashboard/mentor/chat?requestId=${m._id}&teamId=${m.teamId}`}>
+                    <Button variant="primary" size="sm" className="w-full" icon={MessageSquare}>
+                      Open Chat
+                    </Button>
+                  </a>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
@@ -157,10 +174,15 @@ const MentorChat = () => {
           <div>
             <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-emerald-400" />
-              Mentorship Chat
+              {requestDetails?.mentorName && user?.role !== 'MENTOR'
+                ? `Chat with ${requestDetails.mentorName}`
+                : requestDetails?.teamName
+                ? `Mentorship Chat — ${requestDetails.teamName}`
+                : 'Mentorship Chat'}
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Team: {teamId?.slice(-8) || 'Unknown'} · Request: {requestId?.slice(-8)}
+              {requestDetails?.teamName ? `Team: ${requestDetails.teamName}` : `Team: ${teamId?.slice(-8) || 'Squad'}`}
+              {requestDetails?.mentorName ? ` · Mentor: ${requestDetails.mentorName}` : ''}
             </p>
           </div>
         </div>

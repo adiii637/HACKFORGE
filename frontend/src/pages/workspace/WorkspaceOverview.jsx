@@ -121,7 +121,7 @@ const WorkspaceOverview = () => {
           </div>
           <div>
             <div className="text-2xl font-bold text-slate-100">
-              {progress?.pendingTasks ?? progress?.tasks?.total ?? 0}
+              {progress?.totalTasks ?? progress?.pendingTasks ?? 0}
             </div>
             <div className="text-xs text-slate-400">Total Work Items</div>
           </div>
@@ -133,7 +133,7 @@ const WorkspaceOverview = () => {
           </div>
           <div>
             <div className="text-2xl font-bold text-slate-100">
-              {progress?.completedMilestones ?? 0} / {progress?.totalMilestones ?? 0}
+              {progress?.completedMilestones ?? progress?.milestones?.completed ?? 0} / {progress?.totalMilestones ?? progress?.milestones?.total ?? 0}
             </div>
             <div className="text-xs text-slate-400">Milestones Reached</div>
           </div>

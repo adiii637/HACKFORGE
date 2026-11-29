@@ -198,6 +198,8 @@ export async function getProgress(req, res, next) {
         pendingTasks,
         overdueTasks,
         completionPercentage,
+        totalMilestones,
+        completedMilestones,
         milestones: {
           total: totalMilestones,
           completed: completedMilestones,

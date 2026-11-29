@@ -5,10 +5,10 @@ const { Schema, model } = mongoose;
 const resourceSchema = new Schema(
   {
     name: { type: String, required: true },
+    title: { type: String },
     url: { type: String, required: true },
     type: {
       type: String,
-      enum: ['DOCUMENT', 'LINK', 'FILE', 'OTHER'],
       default: 'OTHER',
     },
     addedBy: { type: String, required: true },

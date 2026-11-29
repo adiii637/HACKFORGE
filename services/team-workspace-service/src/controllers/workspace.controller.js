@@ -106,6 +106,7 @@ export async function addResource(req, res, next) {
 
     const resource = {
       name,
+      title: name,
       url,
       type: type || 'OTHER',
       addedBy: req.user.id,

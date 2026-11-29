@@ -124,7 +124,7 @@ const Resources = () => {
                     </button>
                   </div>
 
-                  <h3 className="text-sm font-bold text-slate-100 mb-1">{res.title}</h3>
+                  <h3 className="text-sm font-bold text-slate-100 mb-1">{res.title || res.name}</h3>
                   <a
                     href={res.url}
                     target="_blank"

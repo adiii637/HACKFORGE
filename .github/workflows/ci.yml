@@ -239,14 +239,15 @@ jobs:
     timeout-minutes: 20
     needs: [backend-unit, frontend]
     env:
-      MONGO_PORT: 27018
-      AUTH_USER_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_auth_user?authSource=admin
-      CHAT_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_chat?authSource=admin
-      HACKATHON_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_hackathon?authSource=admin
-      INTEGRATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_integration?authSource=admin
-      MATCHING_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_matching?authSource=admin
-      NOTIFICATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_notification?authSource=admin
-      TEAM_WORKSPACE_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27018/hackforge_team_workspace?authSource=admin
+      MONGO_PORT: 27017
+      AUTH_USER_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_auth_user?authSource=admin
+      CHAT_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_chat?authSource=admin
+      HACKATHON_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_hackathon?authSource=admin
+      INTEGRATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_integration?authSource=admin
+      MATCHING_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_matching?authSource=admin
+      NOTIFICATION_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_notification?authSource=admin
+      TEAM_WORKSPACE_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_team_workspace?authSource=admin
+      JWT_SECRET: your_jwt_secret_key_change_in_production_min_32_chars
       ADMIN_EMAIL: admin@hackforge.dev
       ADMIN_PASSWORD: AdminPass123!
       KAFKA_BROKER: 127.0.0.1:9092
@@ -299,7 +300,6 @@ jobs:
         env:
           ADMIN_EMAIL: admin@hackforge.dev
           ADMIN_PASSWORD: AdminPass123!
-          AUTH_USER_DB_URI: mongodb://hackforge_admin:hackforge_secret_pass@127.0.0.1:27017/hackforge_auth_user?authSource=admin
         run: |
           echo "Provisioning admin user in MongoDB..."
           node services/auth-user-service/scripts/seed-admin.js
@@ -341,6 +341,11 @@ jobs:
           echo "Running scripts/smoke-phase-7.js..."
           node scripts/smoke-phase-7.js
 
+      - name: Run Phase 8 AI Planning, Mentorship & GitHub Integration Smoke Test
+        run: |
+          echo "Running scripts/smoke-phase-8.js..."
+          node scripts/smoke-phase-8.js
+
       - name: Run Security Readiness & Headers Audit
         run: |
           echo "Running scripts/test-security-readiness.cjs..."
@@ -357,6 +362,16 @@ jobs:
         run: |
           echo "Running scripts/smoke-phase-9.js..."
           node scripts/smoke-phase-9.js
+
+      - name: Run Comprehensive E2E Workflows Test
+        run: |
+          echo "Running scripts/test-e2e-workflows.cjs..."
+          node scripts/test-e2e-workflows.cjs
+
+      - name: Run Team Formation & GitHub OAuth Deep Security Test
+        run: |
+          echo "Running scripts/test-team-formation-oauth-deep.cjs..."
+          node scripts/test-team-formation-oauth-deep.cjs
 
       - name: Upload Logs on Failure
         if: failure()

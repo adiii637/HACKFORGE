@@ -127,7 +127,7 @@ const Sidebar = ({ isOpen, onClose }) => {
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <div className="text-xs text-slate-400">
               <span className="text-slate-200 font-medium block">All Systems Normal</span>
-              8 Microservices Active
+              Platform Active & Synchronized
             </div>
           </div>
         </div>

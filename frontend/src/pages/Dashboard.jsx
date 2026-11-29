@@ -65,7 +65,7 @@ const Dashboard = () => {
   }, []);
 
   if (loading) {
-    return <LoadingSpinner text="Synchronizing telemetry across microservices..." size="lg" />;
+    return <LoadingSpinner text="Loading your workspace dashboard..." size="lg" />;
   }
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;

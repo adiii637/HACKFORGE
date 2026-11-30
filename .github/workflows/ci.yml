@@ -255,6 +255,8 @@ jobs:
       REDIS_PORT: 6379
       REDIS_PASSWORD: hackforge_redis_pass
       GEMINI_API_KEY: ""
+      GITHUB_CLIENT_ID: Ov23li9vq5sh8Nz1kZsV
+      GITHUB_CLIENT_SECRET: mock_ci_github_client_secret
 
     steps:
       - name: Checkout repository

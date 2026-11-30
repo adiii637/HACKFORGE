@@ -224,9 +224,10 @@ export async function handleCallback(req, res, next) {
       config.githubClientId &&
       config.githubClientSecret &&
       !config.githubClientId.includes('placeholder') &&
-      !config.githubClientSecret.includes('placeholder');
+      !config.githubClientSecret.includes('placeholder') &&
+      !config.githubClientSecret.includes('mock');
 
-    if (hasRealCredentials && code && !code.startsWith('mock_')) {
+    if (hasRealCredentials && code && !code.startsWith('mock_') && !code.startsWith('e2e_') && !code.startsWith('test_')) {
       try {
         const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
           method: 'POST',

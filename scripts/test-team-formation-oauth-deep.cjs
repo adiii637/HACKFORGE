@@ -321,8 +321,10 @@ async function run() {
   assert('Callback links GitHub profile without exposing tokens', ghLocalhostRes.data?.integration?.isConnected === true && !ghLocalhostRes.data?.integration?.accessToken);
   assert('Integration profile marks isRealOAuth correctly (distinguishing mock/real)', ghLocalhostRes.data?.integration?.isRealOAuth !== undefined);
 
-  // Browser navigation returns HTML popup closer / redirect page
-  const ghHtmlRes = await request(`/api/integrations/github/callback?code=mock_browser_code&state=${encodeURIComponent(stateStr)}`, {
+  // Browser navigation returns HTML popup closer / redirect page (requires fresh state as states are single-use)
+  const ghConnectRes2 = await request('/api/integrations/github/connect', { headers: bob.headers });
+  const stateStr2 = ghConnectRes2.data?.state;
+  const ghHtmlRes = await request(`/api/integrations/github/callback?code=mock_browser_code&state=${encodeURIComponent(stateStr2)}`, {
     useLocalhost: true,
     headers: { Accept: 'text/html,application/xhtml+xml' },
   });
